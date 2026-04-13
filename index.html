@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Arena: Boss Fixed Edition</title>
+<style>
+    body { margin:0; overflow:hidden; background:#020205; font-family: 'Segoe UI', sans-serif; }
+    canvas { display:block; }
+    #start_screen {
+        position: fixed; top:0; left:0; width:100%; height:100%;
+        background: rgba(0,0,0,0.95); display:flex; flex-direction:column;
+        align-items:center; justify-content:center; color:white; z-index:100;
+    }
+    .info_container {
+        display:flex; gap:40px; margin-bottom:30px; background:rgba(255,255,255,0.05);
+        padding:30px; border-radius:15px; border: 1px solid #444;
+    }
+    .player_info { width: 280px; line-height: 1.6; }
+    .p1_color { color: #00ccff; } .p2_color { color: #00ffcc; }
+    #start_btn { padding:15px 60px; font-size:24px; cursor:pointer; background:#ff0055; color:white; border:none; border-radius:50px; box-shadow:0 0 20px #ff0055; }
+    .skill_ui { position:absolute; top:50%; transform:translateY(-50%); font-weight:bold; pointer-events:none; text-align:center; z-index:10; }
+    #ui_left { left:2%; color:#00ccff; font-size:32px; text-shadow:0 0 10px #00ccff; }
+    #ui_right { right:2%; color:#00ffcc; font-size:32px; text-shadow:0 0 10px #00ffcc; }
+    #game_stats { position:absolute; top:20px; left:50%; transform:translateX(-50%); color:white; font-size:24px; text-align:center; text-shadow: 0 0 10px #ff0055; }
+    #restart_btn { position:absolute; left:50%; top:70%; transform:translate(-50%,-50%); padding:15px 40px; font-size:24px; display:none; background: #ff0055; color: white; border: none; cursor: pointer; border-radius: 5px; }
+</style>
+</head>
+<body>
+
+<div id="start_screen">
+    <h1>ARENA: BOSS FIXED</h1>
+    <div class="info_container">
+        <div class="player_info">
+            <h2 class="p1_color">1P: SWORD</h2>
+            <p>이동: <kbd>W</kbd> <kbd>A</kbd> <kbd>D</kbd> / 평타: <kbd>V</kbd></p>
+            <p>무적 대쉬: <kbd>Q</kbd> / 스킬: <kbd>B</kbd></p>
+        </div>
+        <div class="player_info">
+            <h2 class="p2_color">2P: SNIPER</h2>
+            <p>이동: <kbd>↑</kbd> <kbd>←</kbd> <kbd>→</kbd> / 평타: <kbd>L-Click</kbd></p>
+            <p>무적 대쉬: <kbd>R-Click</kbd> / 스킬: <kbd>↓</kbd></p>
+        </div>
+    </div>
+    <button id="start_btn">MISSION START</button>
+</div>
+
+<div id="game_stats">SCORE: 0 | KILLS: 0</div>
+<div id="ui_left" class="skill_ui">READY</div>
+<div id="ui_right" class="skill_ui">READY</div>
+<button id="restart_btn">RESTART MISSION</button>
+<canvas id="c"></canvas>
+
+<script>
+const c = document.getElementById("c");
+const ctx = c.getContext("2d");
+let gameStarted = false, gameOver = false;
+let score = 0, kills = 0, bossKills = 0, bossMode = false;
+let nextBossKills = 15; // 다음 보스가 등장할 킬수
+
+function resize() { c.width = window.innerWidth; c.height = window.innerHeight; }
+addEventListener("resize", resize);
+resize();
+
+let keys = {};
+let mouse = {x:0, y:0, left:false, right:false};
+let deadEffects = [], specialProjectiles = [], bullets = [], enemyBullets = [], enemies = [];
+let boss = null;
+
+addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if(e.key === "ArrowDown") keys["arrowdown"] = true; });
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; if(e.key === "ArrowDown") keys["arrowdown"] = false; });
+c.addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+c.addEventListener("mousedown", e => { if(e.button === 0) mouse.left = true; if(e.button === 2) mouse.right = true; });
+c.addEventListener("mouseup", e => { if(e.button === 0) mouse.left = false; if(e.button === 2) mouse.right = false; });
+addEventListener("contextmenu", e => e.preventDefault());
+
+const arena = { x: c.width * 0.15, y: c.height * 0.15, w: c.width * 0.7, h: c.height * 0.7 };
+const platforms = [
+    {x: arena.x + 50, y: arena.y + arena.h - 120, w: 120, h: 10},
+    {x: arena.x + arena.w - 170, y: arena.y + arena.h - 120, w: 120, h: 10},
+    {x: arena.x + arena.w/2 - 60, y: arena.y + arena.h - 220, w: 120, h: 10},
+    {x: arena.x + 150, y: arena.y + arena.h - 320, w: 120, h: 10},
+    {x: arena.x + arena.w/2 - 150, y: arena.y + 180, w: 300, h: 10}
+];
+
+function drawHuman(ctx, x, y, color, dir, isMoving, scale=1, alpha=1) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.globalAlpha = alpha;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, -35, 7, 0, Math.PI*2); ctx.fill();
+    ctx.fillRect(-6, -28, 12, 18);
+    let swing = isMoving ? Math.sin(Date.now() * 0.01) * 10 : 0;
+    ctx.fillRect(dir * 6, -25, dir * 10, 5);
+    ctx.fillRect(-6, -10, 5, 10 + swing/2); ctx.fillRect(1, -10, 5, 10 - swing/2);
+    ctx.fillStyle = "white"; ctx.fillRect(dir * 3, -38, 3, 3); ctx.restore();
+}
+
+class Player {
+    constructor(x, color, controls, isMelee) {
+        this.x = x; this.y = arena.y + arena.h - 10;
+        this.vx = 0; this.vy = 0;
+        this.baseMaxHp = isMelee ? 200 : 120;
+        this.hp = this.baseMaxHp;
+        this.dead = false; this.color = color;
+        this.controls = controls; this.onGround = false;
+        this.lastSword = 0; this.swordAnim = 0;
+        this.lastDash = 0; this.lastShot = 0;
+        this.dir = 1; this.isMelee = isMelee;
+        this.dashPower = 0; this.skillCooldown = 0;
+        this.isPreparingSkill = false; this.invincibleTime = 0;
+    }
+
+    update() {
+        if(this.dead) return;
+        this.maxHp = this.baseMaxHp + (bossKills * 50);
+        if(this.skillCooldown > 0) this.skillCooldown -= 1/60;
+        if(this.invincibleTime > 0) this.invincibleTime -= 1/60;
+        if(this.isPreparingSkill) { this.vx = 0; this.vy = 0; return; }
+
+        let targetVx = 0;
+        if(keys[this.controls.left]) { targetVx = -7; this.dir = -1; }
+        if(keys[this.controls.right]) { targetVx = 7; this.dir = 1; }
+        
+        let dashKey = this.isMelee ? keys['q'] : mouse.right;
+        if(dashKey && Date.now() - this.lastDash > 1000) { 
+            this.dashPower = this.dir * 35; this.lastDash = Date.now(); this.invincibleTime = 0.35; 
+        }
+        this.vx = targetVx + this.dashPower; this.dashPower *= 0.85;
+
+        if(keys[this.controls.jump] && this.onGround) { this.vy = -15; this.onGround = false; }
+        this.vy += 0.8; this.x += this.vx; this.y += this.vy;
+
+        let landed = false;
+        if(this.y > arena.y + arena.h - 10) { this.y = arena.y + arena.h - 10; this.vy = 0; landed = true; }
+        platforms.forEach(p => {
+            if(this.vy > 0 && this.x + 10 > p.x && this.x - 10 < p.x + p.w && this.y >= p.y - 5 && this.y <= p.y + 10) {
+                this.y = p.y; this.vy = 0; landed = true;
+            }
+        });
+        this.onGround = landed;
+
+        if(this.x < arena.x + 10) this.x = arena.x + 10;
+        if(this.x > arena.x + arena.w - 10) this.x = arena.x + arena.w - 10;
+        if(this.hp <= 0) { this.hp = 0; this.dead = true; }
+        if(this.swordAnim > 0) this.swordAnim -= 0.1;
+
+        if(!this.isMelee && mouse.left && Date.now() - this.lastShot > 200) {
+            let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
+            bullets.push({x: this.x, y: this.y - 25, vx: Math.cos(a)*25, vy: Math.sin(a)*25, dmg: 30 + (bossKills * 20), dead: false});
+            this.lastShot = Date.now();
+        }
+        if(this.isMelee && keys['b'] && this.skillCooldown <= 0) this.useMeleeSkill();
+        if(!this.isMelee && keys['arrowdown'] && this.skillCooldown <= 0) this.useGunSkill();
+    }
+
+    sword() {
+        if(this.dead || Date.now() - this.lastSword < 600) return;
+        this.lastSword = Date.now(); this.swordAnim = 1;
+        enemyBullets.forEach(b => { if(Math.sqrt((b.x-this.x)**2 + (b.y-(this.y-25))**2) < 90) b.dead = true; });
+        let targets = [...enemies]; if(boss) targets.push(boss);
+        targets.forEach(e => {
+            if(e && !e.dead && Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) < 130) e.hp -= (60 + bossKills * 30);
+        });
+    }
+
+    useMeleeSkill() {
+        this.skillCooldown = 7;
+        specialProjectiles.push({ type: 'slash', x: this.x, y: this.y - 25, vx: this.dir * 16, vy: 0, dmg: (60 + bossKills * 30) * 6, color: '#00eaff', dead: false, dir: this.dir });
+    }
+
+    useGunSkill() {
+        this.isPreparingSkill = true; this.skillCooldown = 7;
+        setTimeout(() => {
+            if(this.dead) { this.isPreparingSkill = false; return; }
+            let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
+            specialProjectiles.push({ type: 'bigBullet', x: this.x, y: this.y - 25, vx: Math.cos(a)*22, vy: Math.sin(a)*22, size: 55, dmg: (30 + bossKills * 20) * 6, color: '#ffff00', dead: false, pierce: true });
+            this.isPreparingSkill = false; this.dashPower = -Math.cos(a)*65; this.vy = -Math.sin(a)*25;
+        }, 500);
+    }
+
+    draw() {
+        if(this.dead) return;
+        let alpha = this.invincibleTime > 0 ? 0.4 : 1;
+        drawHuman(ctx, this.x, this.y, this.isPreparingSkill ? "#fff" : this.color, this.dir, Math.abs(this.vx) > 1, 1, alpha);
+        if(this.swordAnim > 0) {
+            ctx.strokeStyle = `rgba(255,255,255,${this.swordAnim})`; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(this.x, this.y-25, 85, 0, Math.PI*2); ctx.stroke();
+        }
+        ctx.fillStyle = "#333"; ctx.fillRect(this.x-20, this.y-60, 40, 5);
+        ctx.fillStyle = this.color; ctx.fillRect(this.x-20, this.y-60, 40*(this.hp/(this.baseMaxHp + (bossKills * 50))), 5);
+    }
+}
+
+class Enemy {
+    constructor(type, isBoss = false) {
+        this.isBoss = isBoss; this.type = type;
+        this.isElite = !isBoss && bossKills >= 3 && Math.random() > 0.4;
+        this.sizeMul = isBoss ? 2.1 : (this.isElite ? 1.5 : 1);
+        let hpScale = 1 + (bossKills * 0.8);
+        this.hp = (isBoss ? 5000 : (this.isElite ? 400 : 100)) * hpScale;
+        this.maxHp = this.hp;
+        this.x = isBoss ? arena.x + arena.w/2 : (Math.random() > 0.5 ? arena.x + 30 : arena.x + arena.w - 30);
+        this.y = arena.y + 50;
+        this.dead = false; this.lastShot = 0; this.lastAttack = 0; this.swordAnim = 0; this.dir = 1; this.vy = 0;
+    }
+
+    update() {
+        if(this.dead) return;
+        let targets = [p1, p2].filter(p => !p.dead);
+        if(targets.length === 0) return;
+        let target = targets[0];
+        this.dir = this.x < target.x ? 1 : -1;
+        let speed = this.isBoss ? 2.8 : (this.isElite ? 2.5 : 3.5); 
+        this.x += this.dir * speed;
+        this.vy += 0.8; this.y += this.vy;
+        if(this.y > arena.y + arena.h - 10) { this.y = arena.y + arena.h - 10; this.vy = 0; }
+        platforms.forEach(p => { if(this.vy > 0 && this.x > p.x && this.x < p.x + p.w && this.y >= p.y - 5 && this.y <= p.y + 10) { this.y = p.y; this.vy = 0; } });
+
+        let dmgScale = (1 + (bossKills * 0.5)) * 0.8;
+
+        if(this.isBoss) {
+            let dist = Math.sqrt((target.x-this.x)**2 + (target.y-this.y)**2);
+            if(dist < 220 && Date.now() - this.lastAttack > 2000) { this.lastAttack = Date.now(); this.swordAnim = 1; if(target.invincibleTime <= 0) target.hp -= 45 * dmgScale; }
+            if(Date.now() - this.lastShot > 2500) {
+                this.lastShot = Date.now();
+                for(let i=0; i<3; i++) {
+                    setTimeout(() => { if(!this.dead && boss) {
+                        let a = Math.atan2(target.y-25-this.y, target.x-this.x);
+                        enemyBullets.push({x:this.x, y:this.y-40, vx:Math.cos(a)*10, vy:Math.sin(a)*10, dmg:20*dmgScale, size:15, dead:false});
+                    }}, i * 150);
+                }
+            }
+        } else {
+            let dist = Math.sqrt((target.x-this.x)**2 + (target.y-this.y)**2);
+            let range = this.isElite ? 150 : 70;
+            if(dist < range && Date.now() - this.lastAttack > 1500) { this.lastAttack = Date.now(); this.swordAnim = 1; if(target.invincibleTime <= 0) target.hp -= (this.isElite ? 25 : 15) * dmgScale; }
+            if(this.type === 'shooter' && Date.now() - this.lastShot > 1800) {
+                this.lastShot = Date.now();
+                let a = Math.atan2(target.y-25-this.y, target.x-this.x);
+                enemyBullets.push({x:this.x, y:this.y-25, vx:Math.cos(a)*6, vy:Math.sin(a)*6, dmg:10*dmgScale, size:7, dead:false});
+            }
+        }
+
+        if(this.hp <= 0) {
+            this.dead = true;
+            if(this.isBoss) {
+                score += 5000; bossKills++; bossMode = false; boss = null; nextBossKills = kills + 15;
+                [p1, p2].forEach(p => { p.hp = p.maxHp; p.dead = false; });
+                enemyBullets = []; // 보스 잡으면 총알 제거
+            } else {
+                score += 200; kills++;
+            }
+            deadEffects.push({x: this.x, y: this.y, color: this.isBoss?"#ff00ff":"#ff6600", alpha: 1, dir: this.dir, size: this.sizeMul});
+        }
+        if(this.swordAnim > 0) this.swordAnim -= 0.04;
+    }
+
+    draw() {
+        drawHuman(ctx, this.x, this.y, this.isBoss?"#ff00ff":(this.isElite?"#00ffff":"#ff6600"), this.dir, true, this.sizeMul);
+        if(this.swordAnim > 0) {
+            ctx.save(); ctx.globalAlpha = this.swordAnim;
+            ctx.strokeStyle = this.isBoss ? "#ff0033" : "#ff4400"; ctx.lineWidth = this.isBoss ? 15 : 5;
+            ctx.beginPath(); ctx.arc(this.x, this.y-30, this.isBoss ? 220 : (this.isElite ? 150 : 70), 0, Math.PI*2); ctx.stroke(); ctx.restore();
+        }
+        if(!this.isBoss) {
+            ctx.fillStyle = "#333"; ctx.fillRect(this.x-15, this.y-50, 30, 4);
+            ctx.fillStyle = "#ff0000"; ctx.fillRect(this.x-15, this.y-50, 30*(this.hp/this.maxHp), 4);
+        } else {
+            ctx.fillStyle = "#333"; ctx.fillRect(arena.x, arena.y-40, arena.w, 15);
+            ctx.fillStyle = "#ff00ff"; ctx.fillRect(arena.x, arena.y-40, arena.w*(this.hp/this.maxHp), 15);
+        }
+    }
+}
+
+let p1 = new Player(arena.x + 100, "#00ccff", {left:"a", right:"d", jump:"w"}, true);
+let p2 = new Player(arena.x + arena.w - 100, "#00ffcc", {left:"arrowleft", right:"arrowright", jump:"arrowup"}, false);
+
+function spawnManager() {
+    if(!gameStarted || gameOver) return;
+    
+    // 보스 소환 체크
+    if(!bossMode && kills >= nextBossKills) {
+        bossMode = true;
+        enemies = []; // 잡몹 제거
+        boss = new Enemy('boss', true);
+        return;
+    }
+
+    // 잡몹 소환 (보스 없을 때만)
+    if(!bossMode && enemies.length < 5) {
+        enemies.push(new Enemy(Math.random() > 0.5 ? 'shooter' : 'chaser'));
+    }
+}
+setInterval(spawnManager, 1500);
+
+function update() {
+    if(!gameStarted || gameOver) return;
+    p1.update(); p2.update();
+    if(keys['v']) p1.sword();
+    if(boss) boss.update();
+    enemies.forEach(e => e.update());
+    enemies = enemies.filter(e => !e.dead);
+    deadEffects.forEach(eff => { eff.alpha -= 0.02; });
+    deadEffects = deadEffects.filter(eff => eff.alpha > 0);
+
+    specialProjectiles.forEach(sp => {
+        sp.x += sp.vx; sp.y += sp.vy;
+        if(sp.type === 'slash') enemyBullets.forEach(eb => { if(Math.abs(eb.x - sp.x) < 80 && Math.abs(eb.y - sp.y) < 100) eb.dead = true; });
+        let hitList = [...enemies]; if(boss) hitList.push(boss);
+        for(let e of hitList) if(e && !e.dead) {
+            let hit = sp.type === 'slash' ? (Math.abs(sp.x - e.x) < 80 && Math.abs(sp.y - e.y) < 100) : (Math.sqrt((sp.x-e.x)**2 + (sp.y-e.y)**2) < sp.size);
+            if(hit) { e.hp -= sp.dmg; if(sp.type === 'bigBullet' && !sp.pierce) sp.dead = true; }
+        }
+        if(sp.x < arena.x || sp.x > arena.x + arena.w) sp.dead = true;
+    });
+    specialProjectiles = specialProjectiles.filter(sp => !sp.dead);
+
+    bullets.forEach(b => {
+        b.x += b.vx; b.y += b.vy;
+        let hitList = [...enemies]; if(boss) hitList.push(boss);
+        for(let e of hitList) if(e && !e.dead && Math.abs(b.x - e.x) < 25*e.sizeMul && Math.abs(b.y - (e.y-25)) < 35*e.sizeMul) { e.hp -= b.dmg; b.dead = true; }
+    });
+    bullets = bullets.filter(b => !b.dead && b.x > arena.x && b.x < arena.x + arena.w);
+
+    enemyBullets.forEach(b => {
+        b.x += b.vx; b.y += b.vy;
+        [p1, p2].forEach(p => { if(!p.dead && p.invincibleTime <= 0 && Math.abs(b.x - p.x) < b.size && Math.abs(b.y - (p.y-25)) < b.size) { p.hp -= b.dmg; b.dead = true; } });
+    });
+    enemyBullets = enemyBullets.filter(b => !b.dead && b.x > arena.x && b.x < arena.x + arena.w);
+    
+    document.getElementById("game_stats").innerHTML = `SCORE: ${score} | KILLS: ${kills} | NEXT BOSS: ${nextBossKills}`;
+    document.getElementById("ui_left").innerHTML = p1.skillCooldown > 0 ? `SLASH<br>${Math.ceil(p1.skillCooldown)}s` : "SLASH<br>READY";
+    document.getElementById("ui_right").innerHTML = p2.skillCooldown > 0 ? `PIERCE<br>${Math.ceil(p2.skillCooldown)}s` : "PIERCE<br>READY";
+    if(p1.dead && p2.dead) { gameOver = true; document.getElementById("restart_btn").style.display = "block"; }
+}
+
+function draw() {
+    ctx.fillStyle = "#020205"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = "#1a1a40"; ctx.lineWidth = 4; ctx.strokeRect(arena.x, arena.y, arena.w, arena.h);
+    platforms.forEach(p => { ctx.fillStyle = "#1e272e"; ctx.fillRect(p.x, p.y, p.w, p.h); ctx.fillStyle = "#00d8d6"; ctx.fillRect(p.x, p.y, p.w, 2); });
+    deadEffects.forEach(eff => drawHuman(ctx, eff.x, eff.y, eff.color, eff.dir, false, eff.size, eff.alpha));
+    p1.draw(); p2.draw();
+    if(boss) boss.draw();
+    enemies.forEach(e => e.draw());
+    specialProjectiles.forEach(sp => {
+        ctx.fillStyle = sp.color; ctx.shadowBlur = 20; ctx.shadowColor = sp.color;
+        if(sp.type === 'slash') { 
+            ctx.save(); ctx.translate(sp.x, sp.y); ctx.globalAlpha = 0.6; ctx.beginPath();
+            if(sp.dir > 0) ctx.arc(0, 0, 110, -Math.PI/3, Math.PI/3); else ctx.arc(0, 0, 110, Math.PI*0.66, Math.PI*1.33);
+            ctx.lineTo(0,0); ctx.fill(); ctx.restore();
+        } else { ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI*2); ctx.fill(); }
+        ctx.shadowBlur = 0;
+    });
+    ctx.fillStyle = "#00ffff"; bullets.forEach(b => ctx.fillRect(b.x-5, b.y-2, 12, 4));
+    enemyBullets.forEach(b => { ctx.fillStyle = "#ff0055"; ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); ctx.fill(); });
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+document.getElementById("start_btn").onclick = () => { document.getElementById("start_screen").style.display = "none"; gameStarted = true; };
+document.getElementById("restart_btn").onclick = () => location.reload();
+loop();
+</script>
+</body>
+</html>
