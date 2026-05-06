@@ -1,112 +1,263 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>Arena: Balanced Edition</title>
+<title>Arena: Titan Character Update</title>
 <style>
-    body { margin:0; overflow:hidden; background:#020205; font-family: 'Segoe UI', sans-serif; }
-    canvas { display:block; position: absolute; top:0; left:0; z-index: 1; }
+    /* =========================================================
+       [UI & CSS Architecture]
+       ========================================================= */
+    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#020205; font-family: 'Segoe UI', sans-serif; user-select: none; }
+    canvas { display:block; position: absolute; top:0; left:0; width: 100vw; height: 100vh; z-index: 1; }
     
     #start_screen {
         position: fixed; top:0; left:0; width:100%; height:100%;
-        background: rgba(0,0,0,0.9); display:flex; flex-direction:column;
-        align-items:center; justify-content:center; color:white; z-index:100;
+        background: radial-gradient(circle at center, #1a1a2e 0%, #000 100%);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; color:white; z-index:100;
     }
-    .info_container {
-        display:flex; gap:40px; margin-bottom:30px; background:rgba(255,255,255,0.05);
-        padding:30px; border-radius:15px; border: 1px solid #444;
-    }
-    .player_info { width: 280px; line-height: 1.6; }
-    #start_btn { padding:15px 60px; font-size:24px; cursor:pointer; background:#ff0055; color:white; border:none; border-radius:50px; box-shadow:0 0 20px #ff0055; }
     
-    #game_stats { position:absolute; top:20px; left:50%; transform:translateX(-50%); color:white; font-size:24px; text-align:center; text-shadow: 0 0 10px #ff0055; z-index:10; pointer-events:none; }
-    .skill_ui { position:absolute; top:50%; transform:translateY(-50%); font-weight:bold; pointer-events:none; text-align:center; z-index:10; font-size:32px; }
-    #ui_left { left:2%; color:#00ccff; text-shadow:0 0 10px #00ccff; }
-    #ui_right { right:2%; color:#00ffcc; text-shadow:0 0 10px #00ffcc; }
-    #restart_btn { position:absolute; left:50%; top:70%; transform:translate(-50%,-50%); padding:15px 40px; font-size:24px; display:none; background: #ff0055; color: white; border: none; cursor: pointer; border-radius: 5px; z-index: 110; }
+    #best_score_display {
+        color: #ffd700; text-shadow: 0 0 15px #ffaa00; font-size: 32px; font-weight: bold; margin-top: -10px; margin-bottom: 25px;
+    }
+
+    /* 캐릭터 선택창 슬라이드(Carousel) UI */
+    .selection_wrapper { display: flex; gap: 50px; margin-bottom: 30px; }
+    .player_select_panel { background: rgba(255,255,255,0.05); border: 2px solid #444; border-radius: 15px; padding: 20px; width: 380px; text-align: center; }
+    .player_select_panel h2 { margin-top: 0; text-shadow: 0 0 10px; }
+    #panel_p1 h2 { color: #00ccff; }
+    #panel_p2 h2 { color: #00ffcc; }
+    
+    .carousel_container { display: flex; align-items: center; justify-content: center; gap: 15px; margin: 15px 0; }
+    .nav_btn { background: rgba(255,255,255,0.1); color: white; border: 2px solid #666; font-size: 20px; cursor: pointer; padding: 10px 15px; border-radius: 8px; transition: 0.2s; }
+    .nav_btn:hover { background: rgba(255,255,255,0.3); }
+    .nav_btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    
+    .char_preview { width: 160px; text-align: center; }
+    .char_img { font-size: 60px; line-height: 1; text-shadow: 0 0 15px currentColor; }
+    .char_title { font-size: 24px; font-weight: bold; margin-top: 10px; text-shadow: 0 0 5px currentColor; }
+    
+    .char_full_desc { font-size: 14px; color: #ddd; text-align: left; background: rgba(0,0,0,0.5); padding: 15px; border-radius: 8px; height: 160px; line-height: 1.6; border: 1px solid #333; margin-bottom: 15px; box-sizing: border-box; }
+
+    .ready_btn { 
+        width: 100%; padding: 12px; margin-top: 5px; font-size: 20px; font-weight: bold; 
+        background: #444; color: #aaa; border: none; border-radius: 8px; cursor: pointer; transition: 0.3s;
+    }
+    .ready_btn.is_ready { background: #00ff88; color: #000; box-shadow: 0 0 20px #00ff88; }
+
+    #start_btn { 
+        padding: 20px 80px; font-size: 28px; cursor: not-allowed; background: #333; color: #666; 
+        border: none; border-radius: 50px; transition: 0.3s; box-shadow: 0 0 10px #000; font-weight: 900;
+    }
+    #start_btn.active { cursor: pointer; background: #ff0055; color: white; box-shadow: 0 0 30px #ff0055; }
+    
+    /* 일시정지 시스템 UI */
+    #pause_toggle_btn { position: absolute; top: 20px; left: 20px; z-index: 50; padding: 10px 20px; font-size: 20px; font-weight: bold; background: rgba(255,255,255,0.1); color: white; border: 2px solid white; border-radius: 8px; cursor: pointer; display: none; transition: 0.2s; }
+    #pause_toggle_btn:hover { background: rgba(255,255,255,0.3); }
+    
+    #pause_screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 200; }
+    #pause_screen h2 { color: white; font-size: 50px; margin-bottom: 30px; letter-spacing: 10px; text-shadow: 0 0 20px #fff; }
+    .pause_action_btn { padding: 15px 50px; margin: 10px; font-size: 24px; cursor: pointer; background: #00ccff; color: #000; border: none; border-radius: 50px; font-weight: bold; box-shadow: 0 0 15px #00ccff; transition: 0.2s; }
+    .pause_action_btn.restart { background: #ff0055; box-shadow: 0 0 15px #ff0055; color: white; }
+    .pause_action_btn:hover { transform: scale(1.05); filter: brightness(1.2); }
+
+    #game_stats { position:absolute; top:20px; left:50%; transform:translateX(-50%); color:white; font-size:24px; text-align:center; text-shadow: 0 0 10px #ff0055; z-index:10; pointer-events:none; font-weight: bold; }
+    
+    /* 스킬 UI (화면 가리지 않도록 하단으로 이동) */
+    .skill_ui { position:absolute; bottom: 20px; font-weight:bold; pointer-events:none; z-index:10; }
+    #ui_left { left: 30px; }
+    #ui_right { right: 30px; }
+    #restart_btn { position:absolute; left:50%; top:70%; transform:translate(-50%,-50%); padding:15px 40px; font-size:24px; display:none; background: #ff0055; color: white; border: none; cursor: pointer; border-radius: 5px; z-index: 110; box-shadow: 0 0 20px #ff0055; }
+
+    .skill_container { display: flex; gap: 10px; }
+    .skill_box { 
+        width: 70px; height: 70px; background: rgba(0,0,0,0.7); 
+        border: 2px solid; border-radius: 8px; position: relative;
+        display: flex; align-items: center; justify-content: center;
+        flex-direction: column; overflow: hidden; box-shadow: 0 0 15px rgba(0,0,0,0.8);
+    }
+    .skill_key { position: absolute; top: 4px; left: 6px; font-size: 14px; color: #fff; font-weight: bold; text-shadow: 1px 1px 3px #000; z-index: 3; }
+    .skill_name { font-size: 14px; color: #fff; margin-top: 10px; z-index: 3; text-shadow: 1px 1px 3px #000; text-align: center; line-height: 1.2; }
+    .skill_overlay { position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(255,0,0,0.6); height: 0%; transition: height 0.1s linear; z-index: 1; }
+    .skill_cd { position: absolute; bottom: 4px; right: 6px; font-size: 14px; font-weight: 900; z-index: 3; text-shadow: 2px 2px 4px #000; }
 </style>
 </head>
 <body>
 
 <div id="start_screen">
-    <h1>ARENA: BALANCED MISSION</h1>
-    <div class="info_container">
-        <div class="player_info">
-            <h2 style="color:#00ccff">1P: SWORD</h2>
-            <p>W,A,D: 이동 / V: 공격 / Q: 대시</p>
-            <p>B: 검기 (Cooldown: 7s)</p>
+    <h1 style="font-size: 48px; margin-bottom: 10px; text-shadow: 0 0 20px #fff;">ARENA: TITAN PROTOCOL</h1>
+    <div id="best_score_display">BEST SCORE: 0</div>
+    
+    <div class="selection_wrapper">
+        <!-- 1P 선택창 -->
+        <div class="player_select_panel" id="panel_p1">
+            <h2>1P SELECT</h2>
+            <div class="carousel_container">
+                <button class="nav_btn" id="prev_p1" onclick="changeChar(1, -1)">◀</button>
+                <div class="char_preview">
+                    <div class="char_img" id="img_p1">🗡️</div>
+                    <div class="char_title" id="title_p1" style="color: #00ccff;">SWORD</div>
+                </div>
+                <button class="nav_btn" id="next_p1" onclick="changeChar(1, 1)">▶</button>
+            </div>
+            <div class="char_full_desc" id="desc_p1"></div>
+            <button class="ready_btn" id="ready_p1" onclick="toggleReady(1)">READY</button>
         </div>
-        <div class="player_info">
-            <h2 style="color:#00ffcc">2P: SNIPER</h2>
-            <p>방향키: 이동 / 좌클릭: 공격 / 우클릭: 대시</p>
-            <p>↓: 조준 레이저 (Cooldown: 7s)</p>
+
+        <!-- 2P 선택창 -->
+        <div class="player_select_panel" id="panel_p2">
+            <h2>2P SELECT</h2>
+            <div class="carousel_container">
+                <button class="nav_btn" id="prev_p2" onclick="changeChar(2, -1)">◀</button>
+                <div class="char_preview">
+                    <div class="char_img" id="img_p2">🔫</div>
+                    <div class="char_title" id="title_p2" style="color: #00ffcc;">SNIPER</div>
+                </div>
+                <button class="nav_btn" id="next_p2" onclick="changeChar(2, 1)">▶</button>
+            </div>
+            <div class="char_full_desc" id="desc_p2"></div>
+            <button class="ready_btn" id="ready_p2" onclick="toggleReady(2)">READY</button>
         </div>
     </div>
-    <button id="start_btn">START MISSION</button>
+    
+    <button id="start_btn" disabled>AWAITING PLAYERS</button>
+</div>
+
+<!-- 게임화면 내 일시정지 시스템 -->
+<button id="pause_toggle_btn" onclick="togglePause()">❚❚ PAUSE</button>
+<div id="pause_screen">
+    <h2>GAME PAUSED</h2>
+    <button class="pause_action_btn" onclick="togglePause()">계속하기</button>
+    <button class="pause_action_btn restart" onclick="location.reload()">다시하기</button>
 </div>
 
 <div id="game_stats">SCORE: 0 | KILLS: 0</div>
-<div id="ui_left" class="skill_ui">READY</div>
-<div id="ui_right" class="skill_ui">READY</div>
-<button id="restart_btn">RESTART MISSION</button>
+<div id="ui_left" class="skill_ui"></div>
+<div id="ui_right" class="skill_ui"></div>
+<button id="restart_btn">MAIN MENU</button>
 <canvas id="c"></canvas>
 
 <script>
-/** [1. 기본 설정] **/
+/** [1. 코어 및 상태 시스템 초기화] **/
 const c = document.getElementById("c");
 const ctx = c.getContext("2d");
-let gameStarted = false, gameOver = false;
+let gameStarted = false, gameOver = false, isPaused = false;
 let score = 0, kills = 0, bossKills = 0, bossMode = false;
 let nextBossKills = 15;
-let globalFlash = 0; // 전멸기 폭발 플래시 효과
+let globalFlash = 0; 
+let screenShake = 0;
+
+let cachedStats = ""; let cachedUILeft = ""; let cachedUIRight = "";
+
+// [캐릭터 데이터 셋업]
+const charsP1 = [
+    { id: 'sword', name: 'SWORD', emoji: '🗡️', color: '#00ccff', desc: '<b>[이동]</b> W, A, S, D &nbsp; <b>[대시]</b> Q<br><b>[평타] V</b>: 검 휘두르기 (투사체 반사)<br><b>[스킬] B</b>: 전방 검기 발사<br><b>[궁극기] G</b>: 2초 기 모은 후 6방향 거대 검기<br><b style="color:#00ff88">[치유] H</b>: 30% 체력 회복' },
+    { id: 'summoner', name: 'SUMMONER', emoji: '🦅', color: '#00ff88', desc: '<b>[이동]</b> W, A, S, D &nbsp; <b>[대시]</b> Q<br><b>[평타] V</b>: 단검 빠른 연사<br><b>[스킬] B</b>: 강력한 비행 소환수 소환<br><b>[궁극기] G</b>: 소환수가 내 앞으로 순간이동 후 화면 장악 레이저 발사<br><b style="color:#00ff88">[치유] H</b>: 30% 체력 회복' }
+];
+const charsP2 = [
+    { id: 'sniper', name: 'SNIPER', emoji: '🔫', color: '#00ffcc', desc: '<b>[이동]</b> 방향키 &nbsp; <b>[대시]</b> 마우스 우클릭<br><b>[평타] 좌클릭</b>: 정밀 총알 발사<br><b>[스킬] ↓</b>: 관통형 거대 레이저<br><b>[궁극기] SHIFT</b>: 중앙 하늘에서 유도탄 30발 폭격<br><b style="color:#00ff88">[치유] ENT</b>: 30% 체력 회복' },
+    { id: 'bomber', name: 'BOMBER', emoji: '💣', color: '#ff9900', desc: '<b>[이동]</b> 방향키 &nbsp; <b>[대시]</b> 마우스 우클릭<br><b>[평타] 좌클릭</b>: 투척 폭탄 (적중/2초 뒤 폭발)<br><b>[스킬] ↓</b>: 자기 주변 거대 폭발<br><b>[궁극기] SHIFT</b>: 5초간 맵 전체 몹 지속 무한 폭파<br><b style="color:#00ff88">[치유] ENT</b>: 30% 체력 회복' }
+];
+
+let p1Idx = 0; let p2Idx = 0;
+let p1Selected = charsP1[0].id; let p2Selected = charsP2[0].id;
+let p1IsReady = false; let p2IsReady = false;
+
+function renderCarousel(player) {
+    if(player === 1) {
+        document.getElementById('title_p1').innerText = charsP1[p1Idx].name;
+        document.getElementById('title_p1').style.color = charsP1[p1Idx].color;
+        document.getElementById('img_p1').innerText = charsP1[p1Idx].emoji;
+        document.getElementById('img_p1').style.color = charsP1[p1Idx].color;
+        document.getElementById('desc_p1').innerHTML = charsP1[p1Idx].desc;
+        p1Selected = charsP1[p1Idx].id;
+    } else {
+        document.getElementById('title_p2').innerText = charsP2[p2Idx].name;
+        document.getElementById('title_p2').style.color = charsP2[p2Idx].color;
+        document.getElementById('img_p2').innerText = charsP2[p2Idx].emoji;
+        document.getElementById('img_p2').style.color = charsP2[p2Idx].color;
+        document.getElementById('desc_p2').innerHTML = charsP2[p2Idx].desc;
+        p2Selected = charsP2[p2Idx].id;
+    }
+}
+renderCarousel(1); renderCarousel(2);
+
+function changeChar(player, dir) {
+    if(player === 1 && !p1IsReady) { p1Idx = (p1Idx + dir + charsP1.length) % charsP1.length; renderCarousel(1); }
+    if(player === 2 && !p2IsReady) { p2Idx = (p2Idx + dir + charsP2.length) % charsP2.length; renderCarousel(2); }
+}
+
+function toggleReady(player) {
+    if(player === 1) { 
+        p1IsReady = !p1IsReady; 
+        document.getElementById('ready_p1').classList.toggle('is_ready');
+        document.getElementById('prev_p1').disabled = p1IsReady;
+        document.getElementById('next_p1').disabled = p1IsReady;
+    } else { 
+        p2IsReady = !p2IsReady; 
+        document.getElementById('ready_p2').classList.toggle('is_ready'); 
+        document.getElementById('prev_p2').disabled = p2IsReady;
+        document.getElementById('next_p2').disabled = p2IsReady;
+    }
+    
+    if(p1IsReady && p2IsReady) { 
+        document.getElementById('start_btn').disabled = false; 
+        document.getElementById('start_btn').classList.add('active'); 
+        document.getElementById('start_btn').innerText = "START MISSION"; 
+    } else { 
+        document.getElementById('start_btn').disabled = true; 
+        document.getElementById('start_btn').classList.remove('active'); 
+        document.getElementById('start_btn').innerText = "AWAITING PLAYERS"; 
+    }
+}
 
 function resize() { c.width = window.innerWidth; c.height = window.innerHeight; }
 window.addEventListener("resize", resize);
 resize();
 
-let keys = {};
-let mouse = {x:0, y:0, left:false, right:false};
-window.addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if(e.key === "ArrowDown") keys["arrowdown"] = true; });
-window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; if(e.key === "ArrowDown") keys["arrowdown"] = false; });
+let savedBestScore = localStorage.getItem("arenaBestScore") || 0;
+document.getElementById("best_score_display").innerText = `BEST SCORE: ${savedBestScore}`;
+
+// 입력 처리
+let keys = {}; let mouse = {x:0, y:0, left:false, right:false};
+window.addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if(e.key === "ArrowDown") keys["arrowdown"] = true; if(e.key === "Shift") keys["shift"] = true; });
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; if(e.key === "ArrowDown") keys["arrowdown"] = false; if(e.key === "Shift") keys["shift"] = false; });
 c.addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 c.addEventListener("mousedown", e => { if(e.button === 0) mouse.left = true; if(e.button === 2) mouse.right = true; });
 c.addEventListener("mouseup", e => { if(e.button === 0) mouse.left = false; if(e.button === 2) mouse.right = false; });
 window.addEventListener("contextmenu", e => e.preventDefault());
 
 let explosions = [], specialProjectiles = [], bullets = [], enemyBullets = [], enemies = [], bombs = [];
+let summons = []; 
 let boss = null;
 
 const arena = { x: 50, y: 70, w: c.width - 100, h: c.height - 140 };
 
-// 장애물(플랫폼) 다양화 및 확장
+// 지형 설정 (등반용 간격 수정)
 const platforms = [
-    // 1층 발판들
     {x: arena.x + 80, y: arena.y + arena.h - 100, w: 180, h: 15},
     {x: arena.x + arena.w - 260, y: arena.y + arena.h - 100, w: 180, h: 15},
-    // 2층 발판들
     {x: arena.x + arena.w/2 - 120, y: arena.y + arena.h - 220, w: 240, h: 15},
     {x: arena.x + 40, y: arena.y + arena.h - 260, w: 90, h: 15},
     {x: arena.x + arena.w - 130, y: arena.y + arena.h - 260, w: 90, h: 15},
-    // 3층 발판들
     {x: arena.x + 200, y: arena.y + arena.h - 360, w: 140, h: 15},
     {x: arena.x + arena.w - 340, y: arena.y + arena.h - 360, w: 140, h: 15},
-    // 최상단 발판
-    {x: arena.x + arena.w/2 - 75, y: arena.y + arena.h - 460, w: 150, h: 15}
+    {x: arena.x + arena.w/2 - 75, y: arena.y + arena.h - 460, w: 150, h: 15},
+    {x: arena.x + 100, y: arena.y + arena.h - 580, w: 100, h: 15},
+    {x: arena.x + arena.w - 200, y: arena.y + arena.h - 580, w: 100, h: 15},
+    {x: arena.x + arena.w/2 - 75, y: arena.y + arena.h - 700, w: 150, h: 15}
 ];
 
-/** [2. 이펙트 클래스] **/
 class Particle {
     constructor(x, y, color) {
         this.x = x; this.y = y;
-        this.vx = (Math.random() - 0.5) * 14;
-        this.vy = (Math.random() - 0.5) * 14;
-        this.life = 1.0; this.color = color;
-        this.size = Math.random() * 4 + 2;
+        this.vx = (Math.random() - 0.5) * 14; this.vy = (Math.random() - 0.5) * 14;
+        this.life = 1.0; this.color = color; this.size = Math.random() * 4 + 2;
     }
     update() { this.x += this.vx; this.y += this.vy; this.life -= 0.025; }
     draw() {
-        ctx.save(); ctx.globalAlpha = this.life; ctx.fillStyle = this.color;
-        ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill(); ctx.restore();
+        ctx.save(); ctx.globalAlpha = Math.max(0, this.life); ctx.fillStyle = this.color;
+        ctx.fillRect(this.x - this.size, this.y - this.size, this.size * 2, this.size * 2); 
+        ctx.restore();
     }
 }
 
@@ -121,118 +272,386 @@ function drawHuman(ctx, x, y, color, dir, isMoving, scale=1, alpha=1) {
     ctx.restore();
 }
 
-/** [3. 플레이어 로직] **/
+function togglePause() {
+    if(!gameStarted || gameOver) return;
+    isPaused = !isPaused;
+    document.getElementById('pause_screen').style.display = isPaused ? 'flex' : 'none';
+}
+
+/** [신규: 소환수 클래스] **/
+class SummonEntity {
+    constructor(ownerId, ownerX, ownerY, ownerColor) {
+        this.ownerId = ownerId;
+        this.x = ownerX; this.y = ownerY - 50;
+        this.color = ownerColor;
+        this.lifeTimer = Date.now() + 5000; 
+        this.vx = 0; this.vy = 0;
+        this.lastAttack = 0; this.dir = 1; this.dead = false; this.attackAnim = 0;
+        this.ultTimer = 0; 
+    }
+
+    update(enemiesList, bossObj, playerSpeed) {
+        if(this.ultTimer > Date.now()) { this.lifeTimer += 16; return; }
+        if(Date.now() > this.lifeTimer) { this.dead = true; return; }
+        
+        let target = bossObj;
+        if(!target || target.dead) {
+            let minDist = Infinity;
+            enemiesList.forEach(e => {
+                let d = Math.sqrt((e.x - this.x)**2 + (e.y - this.y)**2);
+                if(d < minDist) { minDist = d; target = e; }
+            });
+        }
+
+        let speed = playerSpeed * 1.5;
+        if(target) {
+            let dx = target.x - this.x; let dy = (target.y - 40) - this.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist > 5) { this.vx = (dx/dist) * speed; this.vy = (dy/dist) * speed; } 
+            else { this.vx = 0; this.vy = 0; }
+            this.dir = dx > 0 ? 1 : -1;
+
+            if(dist < 70 && Date.now() - this.lastAttack > 1200) {
+                this.lastAttack = Date.now(); this.attackAnim = 1.0;
+                target.hp -= 150 + (bossKills * 30); 
+                if(target.isBoss) target.dmgTakenP1 += 150;
+                for(let i=0; i<15; i++) explosions.push(new Particle(target.x, target.y - 20, "#ffff00"));
+            }
+        } else { this.vx *= 0.9; this.vy *= 0.9; }
+
+        this.x += this.vx; this.y += this.vy;
+        if(this.attackAnim > 0) this.attackAnim -= 0.05;
+    }
+
+    draw() {
+        if(this.dead) return;
+        ctx.save(); ctx.translate(this.x, this.y); ctx.scale(2.5, 2.5); ctx.globalAlpha = 0.8;
+        
+        ctx.fillStyle = this.color;
+        ctx.beginPath(); ctx.arc(0, -10, 8, 0, Math.PI*2); ctx.fill(); 
+        ctx.fillRect(-8, -2, 16, 20); 
+        ctx.beginPath(); ctx.moveTo(-8, 18); ctx.lineTo(8, 18); ctx.lineTo(0, 30); ctx.fill();
+        ctx.fillStyle = "white"; ctx.fillRect(this.dir * 3, -12, 3, 3); 
+        
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        if(this.attackAnim > 0) {
+            ctx.save(); ctx.rotate(this.dir * (1 - this.attackAnim) * Math.PI);
+            ctx.fillRect(this.dir * 8, -5, this.dir * 20, 6); ctx.restore();
+        } else { ctx.fillRect(this.dir * 8, -5, 6, 12); }
+        ctx.restore(); 
+
+        if(this.ultTimer > Date.now()) {
+            screenShake = 15; 
+            ctx.save();
+            ctx.fillStyle = "rgba(0, 255, 255, 0.8)";
+            let laserWidth = this.dir * 2000;
+            ctx.fillRect(this.x + (this.dir * 30), this.y - 40, laserWidth, 120); 
+            
+            let targets = [...enemies]; if(boss) targets.push(boss);
+            targets.forEach(e => {
+                if((this.dir === 1 && e.x > this.x) || (this.dir === -1 && e.x < this.x)) {
+                    if(Math.abs(e.y - this.y) < 120) {
+                        let dmg = (50 + bossKills * 20) * 0.8; 
+                        e.hp -= dmg;
+                        if(e.isBoss) e.dmgTakenP1 += dmg;
+                        explosions.push(new Particle(e.x, e.y, "#00ffff"));
+                    }
+                }
+            });
+            ctx.restore();
+        }
+    }
+}
+
+/** [3. 플레이어 로직 통합 클래스] **/
 class Player {
-    constructor(id, x, color, controls, isMelee) {
+    constructor(id, x, color, controls, charType) {
         this.id = id; this.x = x; this.y = arena.y + arena.h - 10;
         this.vx = 0; this.vy = 0; this.color = color;
-        this.baseMaxHp = isMelee ? 200 : 120; this.hp = this.baseMaxHp;
+        this.charType = charType; 
+        this.baseMaxHp = (charType === 'sword' || charType === 'summoner') ? 200 : 120; 
+        this.hp = this.baseMaxHp;
         this.dead = false; this.controls = controls; this.onGround = false;
-        this.lastSword = 0; this.swordAnim = 0; this.lastDash = 0; this.lastShot = 0;
-        this.dir = 1; this.isMelee = isMelee; this.dashPower = 0;
-        this.skillCooldown = 0; this.isPreparingSkill = false; this.invincibleTime = 0;
+        
+        this.lastAttack = 0; this.attackAnim = 0; this.lastDash = 0;
+        this.dir = 1; this.dashPower = 0;
+        
+        this.skillCooldown = 0; this.summonActive = false; 
+        
+        this.ultCooldown = 0; this.ultState = 'none'; this.ultTimer = 0; 
+        this.bomberSuperUltTimer = 0; 
+
+        this.isPreparingSkill = false; this.invincibleTime = 0;
+        this.lastHeal = 0; this.healCooldown = 15000; 
     }
 
     update() {
         if(this.dead) return;
         this.maxHp = this.baseMaxHp + (bossKills * 50);
+        
         if(this.skillCooldown > 0) this.skillCooldown -= 1/60;
+        if(this.ultCooldown > 0) this.ultCooldown -= 1/60;
         if(this.invincibleTime > 0) this.invincibleTime -= 1/60;
-        if(this.isPreparingSkill) { this.vx = 0; this.vy = 0; return; }
+        
+        if(this.charType === 'summoner') {
+            let mySummon = summons.find(s => s.ownerId === this.id);
+            if(mySummon) { this.skillCooldown = 0; this.summonActive = true; } 
+            else if(this.summonActive) { this.summonActive = false; this.skillCooldown = 5; }
+        }
+
+        if(this.charType === 'sword' && this.ultState === 'charging') {
+            this.vx *= 0.8; this.vy += 0.8; 
+            if(Date.now() > this.ultTimer) {
+                this.ultState = 'none'; screenShake = 20;
+                for(let i=0; i<6; i++) {
+                    let angle = (Math.PI * 2 / 6) * i;
+                    specialProjectiles.push({ type: 'slash', x: this.x, y: this.y - 25, vx: Math.cos(angle)*30, vy: Math.sin(angle)*30, dmg: (300 + bossKills*100), owner: this.id, color: '#00eaff', dead: false, dir: Math.cos(angle) > 0 ? 1 : -1, size: 2.0 });
+                }
+            }
+        }
+
+        if(this.charType === 'bomber' && this.isPreparingSkill) {
+            this.vx = 0; this.vy = 0;
+            if(Date.now() > this.ultTimer) this.executeBomberNormalUlt();
+            return;
+        }
+        
+        if(this.charType === 'bomber' && Date.now() < this.bomberSuperUltTimer) {
+            if(Math.random() < 0.25) { 
+                let targets = [...enemies]; if(boss) targets.push(boss);
+                targets.forEach(e => {
+                    e.hp -= 40 + bossKills * 15;
+                    if(e.isBoss) e.dmgTakenP2 += 40;
+                    for(let i=0; i<8; i++) explosions.push(new Particle(e.x + (Math.random()-0.5)*80, e.y + (Math.random()-0.5)*80, "#ff9900"));
+                });
+                screenShake = 5;
+            }
+        }
+
+        if(this.isPreparingSkill && this.charType !== 'bomber') { this.vx = 0; this.vy = 0; return; }
 
         let targetVx = 0;
         if(keys[this.controls.left]) { targetVx = -7; this.dir = -1; }
         if(keys[this.controls.right]) { targetVx = 7; this.dir = 1; }
         
-        let dashKey = this.isMelee ? keys['q'] : mouse.right;
+        let dashKey = (this.id === 1) ? keys['q'] : mouse.right;
         if(dashKey && Date.now() - this.lastDash > 1000) { 
-            this.dashPower = this.dir * 40; 
-            this.lastDash = Date.now(); 
-            this.invincibleTime = 0.4; 
+            this.dashPower = this.dir * 40; this.lastDash = Date.now(); this.invincibleTime = 0.4; 
         }
         this.vx = targetVx + this.dashPower; this.dashPower *= 0.85;
 
-        if(keys[this.controls.jump] && this.onGround) { this.vy = -16; this.onGround = false; }
-        this.vy += 0.8; this.x += this.vx; this.y += this.vy;
+        this.vy += 0.8;
+        let oldY = this.y;
+        this.x += this.vx; 
+        this.y += this.vy;
 
         let landed = false;
         if(this.y > arena.y + arena.h - 10) { this.y = arena.y + arena.h - 10; this.vy = 0; landed = true; }
-        platforms.forEach(p => { if(this.vy > 0 && this.x + 15 > p.x && this.x - 15 < p.x + p.w && this.y >= p.y - 5 && this.y <= p.y + 10) { this.y = p.y; this.vy = 0; landed = true; } });
+        platforms.forEach(p => { 
+            if(this.vy >= 0 && this.x + 15 > p.x && this.x - 15 < p.x + p.w) {
+                if(oldY <= p.y + 5 && this.y >= p.y - 5) { this.y = p.y; this.vy = 0; landed = true; }
+            }
+        });
         this.onGround = landed;
+        
+        // [수정] 점프력 상향 (-17) 으로 플랫폼 도달을 쉽게 함
+        if(keys[this.controls.jump] && this.onGround) { this.vy = -17; this.onGround = false; }
 
         if(this.x < arena.x + 15) this.x = arena.x + 15;
         if(this.x > arena.x + arena.w - 15) this.x = arena.x + arena.w - 15;
         
-        if(!this.isMelee && mouse.left && Date.now() - this.lastShot > 800) this.shoot();
-        if(this.isMelee && keys['v']) this.sword();
-        if(this.isMelee && keys['b'] && this.skillCooldown <= 0) this.useMeleeSkill();
-        if(!this.isMelee && keys['arrowdown'] && this.skillCooldown <= 0) this.useGunSkill();
+        let healKey = this.id === 1 ? keys['h'] : keys['enter'];
+        if(healKey && Date.now() - this.lastHeal > this.healCooldown) {
+            this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.3); 
+            this.lastHeal = Date.now();
+            for(let i=0; i<20; i++) explosions.push(new Particle(this.x, this.y - 20, "#00ff88"));
+        }
+
+        if(this.id === 1 && keys['v']) this.executeAttack1P();
+        if(this.id === 2 && mouse.left) this.executeAttack2P();
+        
+        let skillKey = this.id === 1 ? keys['b'] : keys['arrowdown'];
+        if(skillKey && this.skillCooldown <= 0) this.executeNormalSkill();
+        
+        let ultKey = this.id === 1 ? keys['g'] : keys['shift'];
+        if(ultKey && this.ultCooldown <= 0) this.executeSuperUlt();
 
         if(this.hp <= 0) { this.hp = 0; this.dead = true; }
-        if(this.swordAnim > 0) this.swordAnim -= 0.1;
+        if(this.attackAnim > 0) this.attackAnim -= 0.1;
     }
 
-    shoot() {
-        let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
-        bullets.push({x: this.x, y: this.y - 25, vx: Math.cos(a)*25, vy: Math.sin(a)*25, dmg: (80 + bossKills * 40), owner: this, dead: false});
-        this.lastShot = Date.now();
+    executeAttack1P() {
+        if(this.charType === 'sword') {
+            if(Date.now() - this.lastAttack < 600) return;
+            this.lastAttack = Date.now(); this.attackAnim = 1;
+            
+            enemyBullets.forEach(b => {
+                if(Math.sqrt((b.x-this.x)**2 + (b.y-(this.y-25))**2) < 110) {
+                    if(b.isBossBullet) { b.isPlayerOwned = true; b.vx *= -1.5; b.vy *= -1.5; } else b.dead = true;
+                }
+            });
+            let targets = [...enemies]; if(boss) targets.push(boss);
+            targets.forEach(e => { 
+                if(e && !e.dead && Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) < 150) { 
+                    let dmg = 110 + bossKills * 50;
+                    e.hp -= dmg; if(e.isBoss) e.dmgTakenP1 += dmg;
+                } 
+            });
+        } 
+        else if(this.charType === 'summoner') {
+            if(Date.now() - this.lastAttack < 500) return;
+            this.lastAttack = Date.now(); this.attackAnim = 1;
+            
+            let targets = [...enemies]; if(boss) targets.push(boss);
+            targets.forEach(e => { 
+                if(e && !e.dead && Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) < 90) { 
+                    let dmg = 60 + bossKills * 20; 
+                    e.hp -= dmg; if(e.isBoss) e.dmgTakenP1 += dmg;
+                } 
+            });
+        }
     }
 
-    sword() {
-        if(this.dead || Date.now() - this.lastSword < 600) return;
-        this.lastSword = Date.now(); this.swordAnim = 1;
-        enemyBullets.forEach(b => {
-            if(Math.sqrt((b.x-this.x)**2 + (b.y-(this.y-25))**2) < 110) {
-                if(b.isBossBullet) { b.isPlayerOwned = true; b.vx *= -1.5; b.vy *= -1.5; } else b.dead = true;
-            }
-        });
-        bombs.forEach(b => { 
-            let reflectRadius = b.size > 20 ? 160 : 120; // 보스 폭탄은 반경을 조금 더 넓게 판정
-            if(!b.onGround && Math.sqrt((b.x-this.x)**2 + (b.y-(this.y-25))**2) < reflectRadius) { 
-                b.vx = this.dir * 25; b.vy = -12; b.isPlayerOwned = true; 
+    executeAttack2P() {
+        if(this.charType === 'sniper') {
+            if(Date.now() - this.lastAttack < 800) return;
+            this.lastAttack = Date.now();
+            let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
+            bullets.push({x: this.x, y: this.y - 25, vx: Math.cos(a)*25, vy: Math.sin(a)*25, dmg: (80 + bossKills * 40), type: 'bullet', dead: false});
+        }
+        else if(this.charType === 'bomber') {
+            if(Date.now() - this.lastAttack < 1000) return;
+            this.lastAttack = Date.now();
+            let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
+            bombs.push({
+                x: this.x, y: this.y - 25, 
+                vx: Math.cos(a)*25, vy: Math.sin(a)*25, 
+                dmg: 120 + bossKills * 30, onGround: false, isP2Bomb: true, 
+                timer: 120, radius: 120, size: 12 
+            });
+        }
+    }
+
+    executeNormalSkill() {
+        if(this.charType === 'sword') {
+            this.skillCooldown = 7;
+            specialProjectiles.push({ type: 'slash', x: this.x, y: this.y - 25, vx: this.dir * 20, vy: 0, dmg: (150 + bossKills * 70) * 5, owner: 1, color: '#00eaff', dead: false, dir: this.dir, size: 1 });
+        }
+        else if(this.charType === 'summoner') {
+            if(!this.summonActive) { summons.push(new SummonEntity(this.id, this.x, this.y, this.color)); }
+        }
+        else if(this.charType === 'sniper') {
+            this.skillCooldown = 7;
+            this.isPreparingSkill = true; this.invincibleTime = 0.5;
+            setTimeout(() => {
+                if(this.dead) { this.isPreparingSkill = false; return; }
+                let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
+                specialProjectiles.push({ type: 'bigBullet', x: this.x, y: this.y - 25, vx: Math.cos(a)*35, vy: Math.sin(a)*35, size: 55, dmg: (120 + bossKills * 60) * 5, owner: 2, color: '#ffff00', dead: false, pierce: true });
+                this.isPreparingSkill = false;
+                this.dashPower = -Math.cos(a) * 45; this.vy = -Math.sin(a) * 15;
+            }, 150);
+        }
+        else if(this.charType === 'bomber') {
+            this.skillCooldown = 7;
+            this.isPreparingSkill = true; this.invincibleTime = 0.4;
+            this.ultTimer = Date.now() + 400; 
+        }
+    }
+
+    executeBomberNormalUlt() {
+        this.isPreparingSkill = false;
+        let targets = [...enemies]; if(boss) targets.push(boss);
+        targets.forEach(e => { 
+            if(e && !e.dead && Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) < 350) { 
+                let dmg = (150 + bossKills * 60) * 4;
+                e.hp -= dmg; if(e.isBoss) e.dmgTakenP2 += dmg;
             } 
         });
-        let targets = [...enemies]; if(boss) targets.push(boss);
-        targets.forEach(e => { if(e && !e.dead && Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) < 150) { e.hp -= (110 + bossKills * 50); } });
+        for(let i=0; i<60; i++) explosions.push(new Particle(this.x, this.y, this.color));
     }
 
-    useMeleeSkill() {
-        this.skillCooldown = 7;
-        specialProjectiles.push({ type: 'slash', x: this.x, y: this.y - 25, vx: this.dir * 20, vy: 0, dmg: (150 + bossKills * 70) * 5, owner: this, color: '#00eaff', dead: false, dir: this.dir });
-    }
-
-    useGunSkill() {
-        this.isPreparingSkill = true; this.skillCooldown = 7;
-        let startX = this.x; let startY = this.y;
-        this.vx = 0; this.vy = 0; this.invincibleTime = 0.5;
-        setTimeout(() => {
-            if(this.dead) { this.isPreparingSkill = false; return; }
-            let a = Math.atan2(mouse.y - (this.y - 25), mouse.x - this.x);
-            specialProjectiles.push({ type: 'bigBullet', x: this.x, y: this.y - 25, vx: Math.cos(a)*35, vy: Math.sin(a)*35, size: 55, dmg: (120 + bossKills * 60) * 5, owner: this, color: '#ffff00', dead: false, pierce: true });
-            this.isPreparingSkill = false;
-            this.dashPower = -Math.cos(a) * 45; 
-            this.vy = -Math.sin(a) * 15;
-        }, 150);
+    executeSuperUlt() {
+        if(this.charType === 'sword') {
+            this.ultCooldown = 30; this.ultState = 'charging'; this.ultTimer = Date.now() + 2000;
+        }
+        else if(this.charType === 'summoner') {
+            let mySummon = summons.find(s => s.ownerId === this.id);
+            if(mySummon && !mySummon.dead) {
+                this.ultCooldown = 30;
+                mySummon.x = this.x + (this.dir * 60);
+                mySummon.y = this.y - 20;
+                mySummon.dir = this.dir;
+                mySummon.ultTimer = Date.now() + 2000;
+            }
+        }
+        else if(this.charType === 'sniper') {
+            this.ultCooldown = 30;
+            specialProjectiles.push({ 
+                type: 'sniper_seed', x: this.x, y: this.y - 25, 
+                targetX: arena.x + arena.w/2, targetY: arena.y + 100, 
+                timer: Date.now() + 3000, nextShot: 0, dead: false, trail: [] 
+            });
+        }
+        else if(this.charType === 'bomber') {
+            this.ultCooldown = 30; this.bomberSuperUltTimer = Date.now() + 5000;
+        }
     }
 
     draw() {
         if(this.dead) return;
         drawHuman(ctx, this.x, this.y, this.isPreparingSkill ? "#fff" : this.color, this.dir, Math.abs(this.vx) > 1, 1, this.invincibleTime > 0 ? 0.4 : 1);
-        if(this.swordAnim > 0) { 
+        
+        ctx.save();
+        ctx.translate(this.x, this.y - 20); 
+        ctx.scale(this.dir, 1); 
+        if (this.charType === 'sword') {
+            ctx.fillStyle = "silver"; ctx.fillRect(5, -2, 30, 4); 
+            ctx.fillStyle = "gold"; ctx.fillRect(5, -6, 4, 12); 
+        } else if (this.charType === 'summoner') {
+            ctx.fillStyle = "#aaa"; ctx.fillRect(5, -2, 15, 3); 
+        } else if (this.charType === 'sniper') {
+            ctx.fillStyle = "#333"; ctx.fillRect(5, -3, 35, 6); 
+            ctx.fillStyle = "black"; ctx.fillRect(15, -6, 10, 3); 
+        } else if (this.charType === 'bomber') {
+            ctx.fillStyle = "#f30"; ctx.beginPath(); ctx.arc(10, 0, 6, 0, Math.PI*2); ctx.fill(); 
+        }
+        ctx.restore();
+
+        if(this.charType === 'sword' && this.attackAnim > 0) {
             ctx.save();
-            ctx.strokeStyle = `rgba(0, 220, 255, ${this.swordAnim})`; ctx.lineWidth = 6;
-            ctx.shadowBlur = 30; ctx.shadowColor = '#00eaff';
+            ctx.strokeStyle = `rgba(0, 220, 255, ${this.attackAnim * 0.3})`; ctx.lineWidth = 14;
             ctx.beginPath(); ctx.arc(this.x, this.y-25, 100, 0, Math.PI*2); ctx.stroke();
-            ctx.strokeStyle = `rgba(255,255,255,${this.swordAnim * 0.5})`; ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(this.x, this.y-25, 110, 0, Math.PI*2); ctx.stroke();
+            ctx.strokeStyle = `rgba(0, 220, 255, ${this.attackAnim})`; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.arc(this.x, this.y-25, 100, 0, Math.PI*2); ctx.stroke();
+            ctx.restore();
+        } 
+        if(this.charType === 'sword' && this.ultState === 'charging') {
+            ctx.save();
+            let chargeRatio = (this.ultTimer - Date.now()) / 2000; 
+            ctx.strokeStyle = `rgba(0, 255, 255, ${1 - chargeRatio})`; ctx.lineWidth = 8;
+            ctx.translate(this.x, this.y-25); ctx.rotate(Date.now() * 0.01);
+            ctx.beginPath(); ctx.arc(0, 0, 80 + (chargeRatio*50), 0, Math.PI*2); ctx.stroke();
             ctx.restore();
         }
+        else if(this.charType === 'summoner' && this.attackAnim > 0) {
+            ctx.save();
+            ctx.strokeStyle = `rgba(0, 255, 150, ${this.attackAnim})`; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.arc(this.x + (this.dir*15), this.y-25, 40, -Math.PI/2, Math.PI/2, this.dir < 0); ctx.stroke();
+            ctx.restore();
+        }
+
+        if(this.charType === 'bomber' && this.isPreparingSkill) {
+            ctx.save(); ctx.fillStyle = `rgba(0, 255, 204, 0.2)`;
+            ctx.beginPath(); ctx.arc(this.x, this.y, 350, 0, Math.PI*2); ctx.fill(); 
+            ctx.strokeStyle = this.color; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+        }
+
         ctx.fillStyle = "#333"; ctx.fillRect(this.x-25, this.y-65, 50, 6);
         ctx.fillStyle = this.color; ctx.fillRect(this.x-25, this.y-65, 50*(this.hp/this.maxHp), 6);
     }
 }
 
-/** [4. 적 로직] **/
+/** [4. 적 로직 (어그로 시스템 적용)] **/
 class Enemy {
     constructor(type, isBoss = false) {
         this.type = type; this.isBoss = isBoss; this.sizeMul = isBoss ? 2.3 : (type === 'bomber' ? 1.4 : 1);
@@ -241,71 +660,77 @@ class Enemy {
         this.maxHp = this.hp;
         this.x = isBoss ? arena.x + arena.w/2 : (Math.random() > 0.5 ? arena.x + 40 : arena.x + arena.w - 40);
         this.y = arena.y + 50; this.dead = false; this.dir = 1; this.vy = 0;
+        
         this.target = Math.random() > 0.5 ? p1 : p2;
+        this.dmgTakenP1 = 0; this.dmgTakenP2 = 0;
+        this.aggroTimer = Date.now() + 5000; 
         
-        // 보스 타입: 총잡이 혹은 폭탄(bomber)
         this.bossType = isBoss ? (Math.random() > 0.5 ? 'shooter' : 'bomber') : 'normal';
-        
         this.lastShot = type === 'bomber' ? Date.now() : 0; 
-        this.onGround = false; 
-        this.swordAnim = 0; 
-        this.bossState = 'normal'; 
-        
-        // 총잡이 보스 전용
-        this.patternTimer = Date.now() + 5000; 
-        this.patternShots = 0; 
-        this.patternLastShot = 0; 
-        
-        // 폭탄 보스 전용
-        this.lastBossSkill = Date.now();
-        this.skillTimer = 0;
-        this.isDying = false; // 전멸기 상태
-        this.deathTimer = 0;
-        this.safeZone = null;
+        this.onGround = false; this.swordAnim = 0; this.bossState = 'normal'; 
+        this.patternTimer = Date.now() + 5000; this.patternShots = 0; this.patternLastShot = 0; 
+        this.lastBossSkill = Date.now(); this.skillTimer = 0; this.isDying = false; 
+        this.deathTimer = 0; this.safeZone = null;
     }
 
     triggerDeath() {
         this.dead = true;
         if(this.isBoss) {
             score += 5000; bossKills++; bossMode = false; boss = null; nextBossKills = kills + 15;
-            [p1, p2].forEach(p => { p.dead = false; p.hp = p.maxHp; });
+            if (p1 && p1.hp <= 0 && p2 && p2.hp <= 0) {
+                p1.hp = 0; p1.dead = true; p2.hp = 0; p2.dead = true;
+            } else {
+                [p1, p2].forEach(p => { if(p && !p.dead) {p.hp = p.maxHp;} });
+            }
         } else { score += 300; kills++; }
     }
 
     update() {
-        if(this.dead || (p1.dead && p2.dead)) return;
-        if(this.target.dead) this.target = p1.dead ? p2 : p1;
+        if(this.dead || (!p1 || !p2) || (p1.dead && p2.dead)) return;
+
+        if(Date.now() > this.aggroTimer) {
+            if(!p1.dead && !p2.dead) {
+                if(this.dmgTakenP1 > this.dmgTakenP2) this.target = p1;
+                else if(this.dmgTakenP2 > this.dmgTakenP1) this.target = p2;
+            }
+            this.dmgTakenP1 = 0; this.dmgTakenP2 = 0;
+            this.aggroTimer = Date.now() + 5000;
+        }
+
+        if(this.target && this.target.dead) this.target = p1.dead ? p2 : p1;
         this.dir = this.x < this.target.x ? 1 : -1;
         
-        // 폭탄 보스 전멸기 카운트다운 상태
         if(this.isDying) {
             if(Date.now() > this.deathTimer) {
-                globalFlash = 1.0; // 화면 번쩍임 효과
+                globalFlash = 1.0; 
                 [p1, p2].forEach(p => {
-                    if(!p.dead && p.invincibleTime <= 0) {
+                    if(p && !p.dead && p.invincibleTime <= 0) {
                         let inSafeX = p.x >= this.safeZone.x && p.x <= this.safeZone.x + this.safeZone.w;
                         let inSafeY = p.y >= this.safeZone.y - this.safeZone.h && p.y <= this.safeZone.y + 10;
-                        if(!(inSafeX && inSafeY)) {
-                            p.hp -= 9999; // 전멸기
-                        }
+                        if(!(inSafeX && inSafeY)) p.hp -= 9999; 
                     }
                 });
                 for(let i=0; i<100; i++) explosions.push(new Particle(arena.x + Math.random()*arena.w, arena.y + Math.random()*arena.h, "#ff0000"));
                 this.triggerDeath();
             }
-            return; // 전멸기 중엔 이동/공격 정지
+            return; 
         }
         
-        // 이동 로직
         if (!(this.isBoss && this.bossType === 'shooter' && this.bossState === 'omni') && this.bossState !== 'skill_prepare') {
-            this.x += this.dir * (this.isBoss ? 2.5 : (this.type === 'melee' ? 4.5 : 3.5));
+            this.x += this.dir * (this.isBoss ? 2.0 : (this.type === 'melee' ? 3.0 : 2.5)); 
         }
 
-        this.vy += 0.8; this.y += this.vy;
+        this.vy += 0.8; 
+        let oldY = this.y;
+        this.y += this.vy;
         
         let landed = false;
         if(this.y > arena.y + arena.h - 10) { this.y = arena.y + arena.h - 10; this.vy = 0; landed = true; }
-        platforms.forEach(p => { if(this.vy > 0 && this.x > p.x && this.x < p.x + p.w && this.y >= p.y - 5 && this.y <= p.y + 10) { this.y = p.y; this.vy = 0; landed = true; } });
+        platforms.forEach(p => { 
+            if(this.vy >= 0 && this.x + 15 > p.x && this.x - 15 < p.x + p.w) {
+                if(oldY <= p.y + 5 && this.y >= p.y - 5) { this.y = p.y; this.vy = 0; landed = true; }
+            }
+        });
         if(landed) this.onGround = true;
 
         if(this.swordAnim > 0) this.swordAnim -= 0.1;
@@ -316,148 +741,104 @@ class Enemy {
             if(this.isBoss) {
                 if(this.bossType === 'shooter') {
                     if(this.bossState === 'normal') {
-                        if(Date.now() > this.patternTimer) {
-                            this.bossState = 'omni';
-                            this.patternShots = 0;
-                        } else if(Date.now() - this.lastShot > 800) {
+                        if(Date.now() > this.patternTimer) { this.bossState = 'omni'; this.patternShots = 0; } 
+                        else if(Date.now() - this.lastShot > 800) {
                             this.lastShot = Date.now();
-                            let a = Math.atan2(this.target.y-25-this.y, this.target.x-this.x);
-                            enemyBullets.push({x:this.x, y:this.y-50, vx:Math.cos(a)*10, vy:Math.sin(a)*10, dmg:35*dmgScale, size:45, isBossBullet:true, dead:false});
+                            let a = Math.atan2(this.target.y-10-(this.y-30), this.target.x-this.x);
+                            enemyBullets.push({x:this.x, y:this.y-30, vx:Math.cos(a)*10, vy:Math.sin(a)*10, dmg:35*dmgScale, size:45, isBossBullet:true, dead:false});
                         }
                     } else if(this.bossState === 'omni') {
                         if(Date.now() - this.patternLastShot > 200) {
-                            this.patternLastShot = Date.now();
-                            this.patternShots++;
+                            this.patternLastShot = Date.now(); this.patternShots++;
                             for(let i=0; i<8; i++) {
                                 let a = (Math.PI / 4) * i;
-                                enemyBullets.push({x:this.x, y:this.y-50, vx:Math.cos(a)*9, vy:Math.sin(a)*9, dmg:20*dmgScale, size:25, isBossBullet:true, dead:false});
+                                enemyBullets.push({x:this.x, y:this.y-30, vx:Math.cos(a)*9, vy:Math.sin(a)*9, dmg:20*dmgScale, size:25, isBossBullet:true, dead:false});
                             }
-                            if(this.patternShots >= 10) {
-                                this.bossState = 'normal';
-                                this.patternTimer = Date.now() + 5000;
-                            }
+                            if(this.patternShots >= 10) { this.bossState = 'normal'; this.patternTimer = Date.now() + 5000; }
                         }
                     }
                 } else if(this.bossType === 'bomber') {
-                    // 1. 일반 공격: 2배 큰 대형 폭탄
                     if(Date.now() - this.lastShot > 2500) {
                         this.lastShot = Date.now();
-                        let dist = Math.abs(this.target.x - this.x);
-                        bombs.push({x:this.x, y:this.y-60, vx:this.dir * (dist/60), vy:-16, dmg:25*dmgScale, onGround:false, isPlayerOwned:false, timer:200, flash:0, radius:110, size:28});
-                    }
-                    
-                    // 2. 스킬: 근접 시 몸 주변 폭발 (쿨타임 6초)
-                    if(Date.now() - this.lastBossSkill > 6000 && this.bossState === 'normal') {
-                        let distToTarget = Math.sqrt((this.target.x - this.x)**2 + (this.target.y - this.y)**2);
-                        if(distToTarget < 150) {
-                            this.bossState = 'skill_prepare';
-                            this.skillTimer = Date.now() + 400; // 0.4초 딜레이
+                        let tArgs = [p1, p2];
+                        for(let i=0; i<3; i++) {
+                            let tgtX = (i < 2 && tArgs[i] && !tArgs[i].dead) ? tArgs[i].x : this.x + (Math.random() - 0.5) * 800;
+                            let dist = Math.abs(tgtX - this.x);
+                            let tDir = tgtX > this.x ? 1 : -1;
+                            bombs.push({x:this.x, y:this.y-60, vx:tDir * (dist/60), vy:-16 + (Math.random()*4), dmg:25*dmgScale, onGround:false, isPlayerOwned:false, timer:200, flash:0, radius:110, size:28});
                         }
                     }
-                    
+                    if(Date.now() - this.lastBossSkill > 6000 && this.bossState === 'normal') {
+                        let distToTarget = Math.sqrt((this.target.x - this.x)**2 + (this.target.y - this.y)**2);
+                        if(distToTarget < 150) { this.bossState = 'skill_prepare'; this.skillTimer = Date.now() + 400; }
+                    }
                     if(this.bossState === 'skill_prepare') {
                         if(Date.now() > this.skillTimer) {
-                            // 폭발 데미지
-                            [p1,p2].forEach(p => {
-                                if(!p.dead && p.invincibleTime <= 0 && Math.sqrt((this.x - p.x)**2 + (this.y - p.y)**2) < 200) {
-                                    p.hp -= 40 * dmgScale;
-                                }
-                            });
-                            // 이펙트
+                            [p1,p2].forEach(p => { if(p && !p.dead && p.invincibleTime <= 0 && Math.sqrt((this.x - p.x)**2 + (this.y - p.y)**2) < 200) p.hp -= 40 * dmgScale; });
                             for(let i=0; i<40; i++) explosions.push(new Particle(this.x, this.y-30, "#ff0055"));
-                            this.bossState = 'normal';
-                            this.lastBossSkill = Date.now();
+                            this.bossState = 'normal'; this.lastBossSkill = Date.now();
                         }
                     }
                 }
             } else if(this.type === 'bomber' && Date.now() - this.lastShot > 3400) {
                 this.lastShot = Date.now();
                 let dist = Math.abs(this.target.x - this.x);
-                // 일반 폭탄은 radius 55, size 14
                 bombs.push({x:this.x, y:this.y-45, vx:this.dir * (dist/80), vy:-14, dmg:15*dmgScale, onGround:false, isPlayerOwned:false, timer:200, flash:0, radius: 55, size: 14});
             } else if(this.type === 'shooter' && Date.now() - this.lastShot > 1800) {
                 this.lastShot = Date.now();
-                let a = Math.atan2(this.target.y-25-this.y, this.target.x-this.x);
+                let a = Math.atan2(this.target.y-10-(this.y-25), this.target.x-this.x);
                 enemyBullets.push({x:this.x, y:this.y-25, vx:Math.cos(a)*7, vy:Math.sin(a)*7, dmg:15*dmgScale, size:8, isBossBullet:false, dead:false});
-            } else if(this.type === 'melee' && Math.abs(this.x - this.target.x) < 50 && Math.abs(this.y - this.target.y) < 50) {
+            } else if(this.type === 'melee' && Math.abs(this.x - this.target.x) < 80 && Math.abs(this.y - this.target.y) < 80) { 
                 if(Date.now() - this.lastShot > 1000) {
-                    this.lastShot = Date.now();
-                    this.swordAnim = 1;
+                    this.lastShot = Date.now(); this.swordAnim = 1;
                     if(this.target.invincibleTime <= 0) this.target.hp -= 15 * dmgScale;
                 }
             }
         }
 
-        // 죽음 처리 (폭탄 보스는 전멸기 발동)
         if(this.hp <= 0 && !this.isDying) {
             if(this.isBoss && this.bossType === 'bomber') {
-                this.isDying = true;
-                this.hp = 1; // 체력 1로 남김
-                this.deathTimer = Date.now() + 1000;
-                
-                // 랜덤 안전지대 생성 (발판들 중 하나 또는 바닥)
+                this.isDying = true; this.hp = 1; this.deathTimer = Date.now() + 4000;
                 let validSpots = platforms.map(p => ({y: p.y, minX: p.x, maxX: p.x + p.w}));
                 validSpots.push({y: arena.y + arena.h - 10, minX: arena.x, maxX: arena.x + arena.w});
-                
                 let spot = validSpots[Math.floor(Math.random() * validSpots.length)];
-                let safeW = 100; // 플레이어 크기의 약 3배 폭
-                let safeX = spot.minX + Math.random() * (spot.maxX - spot.minX - safeW);
+                let safeW = 100; let safeX = spot.minX + Math.random() * (spot.maxX - spot.minX - safeW);
                 if(safeX < spot.minX) safeX = spot.minX;
-                
-                // 위로 250px 뻗는 안전기둥
                 this.safeZone = { x: safeX, y: spot.y, w: safeW, h: 250 }; 
-            } else {
-                this.triggerDeath();
-            }
+            } else this.triggerDeath();
         }
     }
 
     draw() {
         let color = this.isBoss ? (this.bossType === 'shooter' ? "#ff00ff" : "#ff3333") : (this.type==='bomber'?"#ff9900":(this.type==='melee'?"#ff3300":"#ff6600"));
-        
-        // 보스 사망 직전 깜빡임 연출
-        let alpha = 1;
-        if (this.isDying) alpha = Math.random() > 0.5 ? 1 : 0.4;
-        
+        let alpha = 1; if (this.isDying) alpha = Math.random() > 0.5 ? 1 : 0.4;
         drawHuman(ctx, this.x, this.y, color, this.dir, true, this.sizeMul, alpha);
         
-        // 폭탄 보스 근접 폭발 스킬 전조 이펙트
         if (this.isBoss && this.bossType === 'bomber' && this.bossState === 'skill_prepare') {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(this.x, this.y - 30, 200, 0, Math.PI*2);
-            ctx.fillStyle = "rgba(255, 50, 50, 0.3)";
-            ctx.fill();
-            ctx.strokeStyle = "red";
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            ctx.restore();
+            ctx.save(); ctx.beginPath(); ctx.arc(this.x, this.y - 30, 200, 0, Math.PI*2);
+            ctx.fillStyle = "rgba(255, 50, 50, 0.3)"; ctx.fill();
+            ctx.strokeStyle = "red"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
         }
         
-        // 폭탄 보스 전멸기 안전지대 그리기
         if (this.isDying && this.safeZone) {
-            ctx.save();
-            ctx.fillStyle = "rgba(255, 0, 0, 0.5)"; // 맵 덮는 빨간색
-            ctx.beginPath();
+            ctx.save(); ctx.fillStyle = "rgba(255, 0, 0, 0.5)"; ctx.beginPath();
             ctx.rect(arena.x, arena.y, arena.w, arena.h);
-            ctx.rect(this.safeZone.x, this.safeZone.y - this.safeZone.h, this.safeZone.w, this.safeZone.h + 20); // 안전지대 뚫기
-            ctx.fill("evenodd");
-            
-            // 안전 구역 민트색 박스
-            ctx.strokeStyle = "#00ffcc";
-            ctx.lineWidth = 3;
+            ctx.rect(this.safeZone.x, this.safeZone.y - this.safeZone.h, this.safeZone.w, this.safeZone.h + 20); ctx.fill("evenodd");
+            ctx.strokeStyle = "#00ffcc"; ctx.lineWidth = 3;
             ctx.strokeRect(this.safeZone.x, this.safeZone.y - this.safeZone.h, this.safeZone.w, this.safeZone.h);
-            ctx.fillStyle = "rgba(0, 255, 204, 0.2)";
-            ctx.fillRect(this.safeZone.x, this.safeZone.y - this.safeZone.h, this.safeZone.w, this.safeZone.h);
+            ctx.fillStyle = "rgba(0, 255, 204, 0.2)"; ctx.fillRect(this.safeZone.x, this.safeZone.y - this.safeZone.h, this.safeZone.w, this.safeZone.h);
+            
+            ctx.fillStyle = "white"; ctx.font = "bold 40px Arial"; ctx.textAlign = "center";
+            let timeLeft = Math.max(0, (this.deathTimer - Date.now()) / 1000).toFixed(1);
+            ctx.fillText(timeLeft + "s", this.x, this.y - 120);
             ctx.restore();
         }
 
         if(this.type === 'melee' && this.swordAnim > 0) {
-            ctx.save();
-            ctx.strokeStyle = `rgba(255, 51, 0, ${this.swordAnim})`; ctx.lineWidth = 4;
-            ctx.shadowBlur = 15; ctx.shadowColor = '#ff3300';
+            ctx.save(); ctx.strokeStyle = `rgba(255, 51, 0, ${this.swordAnim * 0.3})`; ctx.lineWidth = 10;
             ctx.beginPath(); ctx.arc(this.x, this.y-25, 60, 0, Math.PI*2); ctx.stroke();
-            ctx.restore();
+            ctx.strokeStyle = `rgba(255, 51, 0, ${this.swordAnim})`; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(this.x, this.y-25, 60, 0, Math.PI*2); ctx.stroke(); ctx.restore();
         }
 
         if(!this.isBoss) {
@@ -470,30 +851,72 @@ class Enemy {
     }
 }
 
-/** [5. 게임 루프] **/
-const p1 = new Player(1, arena.x + 100, "#00ccff", {left:"a", right:"d", jump:"w"}, true);
-const p2 = new Player(2, arena.x + arena.w - 100, "#00ffcc", {left:"arrowleft", right:"arrowright", jump:"arrowup"}, false);
+/** [5. UI & 게임 루프] **/
+
+function getSkillHTML(color, key1, cd1, maxCd1, name1, key2, cd2, maxCd2, name2, key3, cd3, maxCd3, name3) {
+    let h1 = (cd1/maxCd1)*100; let h2 = (cd2/maxCd2)*100; let h3 = (cd3/maxCd3)*100;
+    let cd1Txt = cd1 > 0 ? cd1.toFixed(1) : "RDY"; 
+    let cd2Txt = cd2 > 0 ? cd2.toFixed(1) : "RDY";
+    let cd3Txt = cd3 > 0 ? cd3.toFixed(1) : "RDY";
+    let c1Col = cd1 > 0 ? '#ff5555' : '#00ff00'; 
+    let c2Col = cd2 > 0 ? '#ff5555' : '#00ff00';
+    let c3Col = cd3 > 0 ? '#ff5555' : '#ffd700';
+    let icon1 = name1 === 'ULT' ? '⚔️' : (name1 === 'SUMMON' ? '🦅' : (name1 === 'LASER' ? '🔫' : '💣'));
+    let icon3 = '🔥'; 
+
+    return `
+    <div class="skill_container">
+        <div class="skill_box" style="border-color:${color}">
+            <span class="skill_key">${key1}</span><div class="skill_name">${icon1}<br>${name1}</div>
+            <div class="skill_overlay" style="height:${h1}%"></div><span class="skill_cd" style="color:${c1Col}">${cd1Txt}</span>
+        </div>
+        <div class="skill_box" style="border-color:${color}">
+            <span class="skill_key">${key2}</span><div class="skill_name">💚<br>${name2}</div>
+            <div class="skill_overlay" style="height:${h2}%"></div><span class="skill_cd" style="color:${c2Col}">${cd2Txt}</span>
+        </div>
+        <div class="skill_box" style="border-color:#ffd700">
+            <span class="skill_key" style="color:#ffd700">${key3}</span><div class="skill_name">${icon3}<br>${name3}</div>
+            <div class="skill_overlay" style="height:${h3}%"></div><span class="skill_cd" style="color:${c3Col}">${cd3Txt}</span>
+        </div>
+    </div>`;
+}
 
 function update() {
-    if(!gameStarted || gameOver) return;
-    p1.update(); p2.update(); if(boss) boss.update();
+    if(!gameStarted || gameOver || isPaused) return; 
+    
+    if(p1) p1.update(); 
+    if(p2) p2.update(); 
+    if(boss) boss.update();
     enemies.forEach(e => e.update()); enemies = enemies.filter(e => !e.dead);
+    
+    summons.forEach(s => s.update(enemies, boss, (p1 && p1.dashPower > 0) ? 10 : 7));
+    summons = summons.filter(s => !s.dead);
 
     bombs.forEach(b => {
         if(!b.onGround) {
             b.x += b.vx; b.y += b.vy; b.vy += 0.5;
             if(b.x < arena.x || b.x > arena.x + arena.w) b.vx *= -1.1;
             if(b.y > arena.y + arena.h - 10) b.onGround = true;
-        } else b.flash++;
+        } else {
+            if(!b.isP2Bomb) b.flash++; 
+        }
         
         let hit = false;
-        // 각 폭탄의 radius 속성에 기반하여 피격 판정
-        if(!b.isPlayerOwned) [p1,p2].forEach(p=>{if(!p.dead && p.invincibleTime<=0 && Math.sqrt((b.x-p.x)**2+(b.y-p.y)**2) < b.radius){p.hp-=b.dmg; b.timer=0; hit=true;}});
-        else if(boss && Math.sqrt((b.x-boss.x)**2+(b.y-boss.y)**2) < (b.radius * 1.5)){boss.hp-=b.dmg*2.5; b.timer=0; hit=true;}
+        if(b.isP2Bomb) {
+            let targets = [...enemies]; if(boss) targets.push(boss);
+            targets.forEach(e => {
+                if(!e.dead && Math.sqrt((b.x-e.x)**2 + (b.y-e.y)**2) < 40) {
+                    hit = true; b.timer = 0; e.hp -= b.dmg;
+                    if(e.isBoss) e.dmgTakenP2 += b.dmg;
+                }
+            });
+        } else if(!b.isPlayerOwned) {
+            [p1,p2].forEach(p=>{if(p && !p.dead && p.invincibleTime<=0 && Math.sqrt((b.x-p.x)**2+(b.y-p.y)**2) < b.radius){p.hp-=b.dmg; b.timer=0; hit=true;}});
+        } else if(boss && Math.sqrt((b.x-boss.x)**2+(b.y-boss.y)**2) < (b.radius * 1.5)){boss.hp-=b.dmg*2.5; boss.dmgTakenP1+=b.dmg*2.5; b.timer=0; hit=true;}
         
         if(b.timer <= 1 || hit) { 
-            let count = b.size > 20 ? 40 : 20; // 대형 폭탄은 파티클 2배
-            for(let i=0; i<count; i++) explosions.push(new Particle(b.x, b.y, b.isPlayerOwned?"#0ff":"#f30")); 
+            let count = b.size > 20 ? 40 : 20; 
+            for(let i=0; i<count; i++) explosions.push(new Particle(b.x, b.y, b.isP2Bomb?"#00ffcc":(b.isPlayerOwned?"#0ff":"#f30"))); 
         }
         b.timer--;
     });
@@ -502,119 +925,237 @@ function update() {
     bullets.forEach(b => {
         b.x += b.vx; b.y += b.vy;
         let t = [...enemies]; if(boss) t.push(boss);
-        t.forEach(e => { if(e && !e.dead && Math.sqrt((b.x-e.x)**2 + (b.y-(e.y-25))**2) < 60) { e.hp -= b.dmg; b.dead = true; } });
+        t.forEach(e => { 
+            if(e && !e.dead && Math.sqrt((b.x-e.x)**2 + (b.y-(e.y-25))**2) < 60) { 
+                e.hp -= b.dmg; b.dead = true; 
+                if(e.isBoss) e.dmgTakenP2 += b.dmg;
+            } 
+        });
     });
     bullets = bullets.filter(b => !b.dead);
 
     enemyBullets.forEach(b => {
         b.x += b.vx; b.y += b.vy;
-        if(b.isPlayerOwned) { if(boss && Math.sqrt((b.x-boss.x)**2+(b.y-boss.y)**2)<90){boss.hp-=b.dmg*2; b.dead=true;} }
-        else [p1,p2].forEach(p=>{if(!p.dead && p.invincibleTime<=0 && Math.sqrt((b.x-p.x)**2+(b.y-p.y)**2)<(b.isBossBullet?39:33)){p.hp-=b.dmg; b.dead=true;}});
+        if(b.isPlayerOwned) { 
+            if(boss && Math.sqrt((b.x-boss.x)**2+(b.y-boss.y)**2)<90){boss.hp-=b.dmg*2; boss.dmgTakenP1+=b.dmg*2; b.dead=true;} 
+        }
+        else [p1,p2].forEach(p=>{if(p && !p.dead && p.invincibleTime<=0 && Math.sqrt((b.x-p.x)**2+(b.y-p.y)**2)<(b.isBossBullet?39:33)){p.hp-=b.dmg; b.dead=true;}});
     });
     enemyBullets = enemyBullets.filter(b => !b.dead);
 
     specialProjectiles.forEach(sp => {
+        if(sp.type === 'sniper_seed') {
+            let dx = sp.targetX - sp.x; let dy = sp.targetY - sp.y;
+            if(Math.abs(dx) > 10 || Math.abs(dy) > 10) { sp.x += dx * 0.1; sp.y += dy * 0.1; } 
+            else {
+                if(Date.now() > sp.nextShot && Date.now() < sp.timer) {
+                    sp.nextShot = Date.now() + 100; 
+                    specialProjectiles.push({type: 'homing', x: sp.x, y: sp.y, vx: (Math.random()-0.5)*15, vy: -15, dmg: 100 + bossKills*30, life: 180, trail: []});
+                }
+            }
+            if(Date.now() > sp.timer) sp.dead = true; return;
+        }
+
+        if(sp.type === 'homing') {
+            if(!sp.trail) sp.trail = [];
+            sp.trail.push({x: sp.x, y: sp.y});
+            if(sp.trail.length > 25) sp.trail.shift(); 
+
+            let t = boss || enemies[0];
+            if(t && !t.dead) {
+                let dx = t.x - sp.x; let dy = t.y - sp.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if(dist > 0) { sp.vx += (dx/dist)*2; sp.vy += (dy/dist)*2; }
+            }
+            let speed = Math.sqrt(sp.vx*sp.vx + sp.vy*sp.vy);
+            if(speed > 20) { sp.vx = (sp.vx/speed)*20; sp.vy = (sp.vy/speed)*20; }
+            sp.x += sp.vx; sp.y += sp.vy;
+            
+            let hit = false;
+            let targets = [...enemies]; if(boss) targets.push(boss);
+            targets.forEach(e => {
+                if(!e.dead && Math.sqrt((sp.x-e.x)**2 + (sp.y-e.y)**2) < 40) {
+                    e.hp -= sp.dmg; if(e.isBoss) e.dmgTakenP2 += sp.dmg;
+                    hit = true; explosions.push(new Particle(e.x, e.y, "#ffff00"));
+                }
+            });
+            if(hit) sp.dead = true;
+            sp.life--; if(sp.life <= 0) sp.dead = true;
+            return;
+        }
+
         sp.x += sp.vx; sp.y += sp.vy;
         let t = [...enemies]; if(boss) t.push(boss);
-        t.forEach(e => { if(e && !e.dead) { let hit = sp.type==='slash' ? (Math.abs(sp.x-e.x)<110 && Math.abs(sp.y-e.y)<130) : (Math.sqrt((sp.x-e.x)**2+(sp.y-e.y)**2)<sp.size+20); if(hit){e.hp-=sp.dmg/10; if(sp.type==='bigBullet'&&!sp.pierce) sp.dead=true;} } });
+        t.forEach(e => { 
+            if(e && !e.dead) { 
+                let hit = false;
+                if(sp.type==='slash') hit = (Math.abs(sp.x-e.x)<110 * sp.size && Math.abs(sp.y-e.y)<130 * sp.size);
+                else hit = (Math.sqrt((sp.x-e.x)**2+(sp.y-e.y)**2)<sp.size+20);
+                
+                if(hit){
+                    e.hp-=sp.dmg/10; 
+                    if(e.isBoss) { if(sp.owner===1) e.dmgTakenP1 += sp.dmg/10; else e.dmgTakenP2 += sp.dmg/10; }
+                    if(sp.type==='bigBullet'&&!sp.pierce) sp.dead=true;
+                } 
+            } 
+        });
         if(sp.x < -200 || sp.x > c.width + 200 || sp.y < -200 || sp.y > c.height + 200) sp.dead = true;
     });
     specialProjectiles = specialProjectiles.filter(sp => !sp.dead);
     explosions.forEach(p => p.update()); explosions = explosions.filter(p => p.life > 0);
 
-    document.getElementById("game_stats").innerHTML = `SCORE: ${score} | KILLS: ${kills} | BOSS KILLS: ${bossKills}`;
-    document.getElementById("ui_left").innerHTML = p1.skillCooldown > 0 ? `COOL ${Math.ceil(p1.skillCooldown)}` : "READY";
-    document.getElementById("ui_right").innerHTML = p2.skillCooldown > 0 ? `COOL ${Math.ceil(p2.skillCooldown)}` : "READY";
-    if(p1.dead && p2.dead) { gameOver = true; document.getElementById("restart_btn").style.display = "block"; }
+    let newStats = `SCORE: ${score} | KILLS: ${kills} | BOSS KILLS: ${bossKills}`;
+    if(cachedStats !== newStats) { document.getElementById("game_stats").innerHTML = newStats; cachedStats = newStats; }
+    
+    if(p1 && !p1.dead) {
+        let p1HealCd = Math.max(0, (p1.healCooldown - (Date.now() - p1.lastHeal))/1000); if(p1.lastHeal === 0) p1HealCd = 0;
+        let s1Name = p1.charType === 'sword' ? 'ULT' : 'SUMMON';
+        let newUILeft = getSkillHTML('#00ccff', 'B', p1.skillCooldown, 7, s1Name, 'H', p1HealCd, 15, 'HEAL', 'G', Math.max(0, p1.ultCooldown), 30, 'SUPER');
+        if(cachedUILeft !== newUILeft) { document.getElementById("ui_left").innerHTML = newUILeft; cachedUILeft = newUILeft; }
+    }
+
+    if(p2 && !p2.dead) {
+        let p2HealCd = Math.max(0, (p2.healCooldown - (Date.now() - p2.lastHeal))/1000); if(p2.lastHeal === 0) p2HealCd = 0;
+        let s2Name = p2.charType === 'sniper' ? 'LASER' : 'BOMB';
+        let newUIRight = getSkillHTML('#00ffcc', '↓', p2.skillCooldown, 7, s2Name, 'ENT', p2HealCd, 15, 'HEAL', 'SFT', Math.max(0, p2.ultCooldown), 30, 'SUPER');
+        if(cachedUIRight !== newUIRight) { document.getElementById("ui_right").innerHTML = newUIRight; cachedUIRight = newUIRight; }
+    }
+    
+    if(p1 && p1.dead && p2 && p2.dead) { 
+        if(!gameOver) {
+            gameOver = true; document.getElementById("restart_btn").style.display = "block"; 
+            document.getElementById("pause_toggle_btn").style.display = "none";
+            let currentBest = parseInt(localStorage.getItem("arenaBestScore")) || 0;
+            if(score > currentBest) localStorage.setItem("arenaBestScore", score);
+        }
+    }
 }
 
 function draw() {
     ctx.clearRect(0, 0, c.width, c.height);
+    
+    ctx.save();
+    if(screenShake > 0) {
+        ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
+        screenShake *= 0.9;
+        if(screenShake < 1) screenShake = 0;
+    }
+
     ctx.strokeStyle = "#1a1a40"; ctx.lineWidth = 4; ctx.strokeRect(arena.x, arena.y, arena.w, arena.h);
     platforms.forEach(p => { ctx.fillStyle = "#1e272e"; ctx.fillRect(p.x, p.y, p.w, p.h); ctx.fillStyle = "#00d8d6"; ctx.fillRect(p.x, p.y, p.w, 2); });
-    p1.draw(); p2.draw(); if(boss) boss.draw(); enemies.forEach(e => e.draw());
+    
+    if(p1) p1.draw(); 
+    if(p2) p2.draw(); 
+    if(boss) boss.draw(); 
+    enemies.forEach(e => e.draw());
+    summons.forEach(s => s.draw());
 
     specialProjectiles.forEach(sp => {
         if(sp.type === 'slash') {
-            ctx.save(); ctx.translate(sp.x, sp.y);
+            ctx.save(); ctx.translate(sp.x, sp.y); ctx.scale(sp.size, sp.size);
             let grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 140);
-            grad.addColorStop(0, "rgba(0, 234, 255, 0)");
-            grad.addColorStop(0.7, "rgba(0, 234, 255, 0.9)");
-            grad.addColorStop(1, "rgba(255, 255, 255, 1)");
-            
-            ctx.fillStyle = grad;
-            ctx.shadowBlur = 30; ctx.shadowColor = sp.color;
-            ctx.beginPath();
-            if (sp.dir > 0) {
-                ctx.arc(0, 0, 140, -Math.PI/2.5, Math.PI/2.5);
-                ctx.arc(0, 0, 60, Math.PI/2.5, -Math.PI/2.5, true); 
-            } else {
-                ctx.arc(0, 0, 140, Math.PI - Math.PI/2.5, Math.PI + Math.PI/2.5);
-                ctx.arc(0, 0, 60, Math.PI + Math.PI/2.5, Math.PI - Math.PI/2.5, true);
-            }
+            grad.addColorStop(0, "rgba(0, 234, 255, 0)"); grad.addColorStop(0.7, "rgba(0, 234, 255, 0.9)"); grad.addColorStop(1, "rgba(255, 255, 255, 1)");
+            ctx.fillStyle = grad; ctx.beginPath();
+            if (sp.dir > 0) { ctx.arc(0, 0, 140, -Math.PI/2.5, Math.PI/2.5); ctx.arc(0, 0, 60, Math.PI/2.5, -Math.PI/2.5, true); } 
+            else { ctx.arc(0, 0, 140, Math.PI - Math.PI/2.5, Math.PI + Math.PI/2.5); ctx.arc(0, 0, 60, Math.PI + Math.PI/2.5, Math.PI - Math.PI/2.5, true); }
             ctx.fill(); ctx.restore();
         } else if(sp.type === 'bigBullet') {
-            ctx.save(); ctx.translate(sp.x, sp.y);
-            let angle = Math.atan2(sp.vy, sp.vx);
-            ctx.rotate(angle);
-            
-            ctx.shadowBlur = 40; ctx.shadowColor = sp.color;
-            ctx.fillStyle = "rgba(255, 255, 0, 0.4)";
-            ctx.beginPath(); ctx.ellipse(-sp.size/2, 0, sp.size * 2, sp.size * 0.7, 0, 0, Math.PI*2); ctx.fill();
-            
-            ctx.fillStyle = sp.color;
-            ctx.beginPath(); ctx.arc(0, 0, sp.size * 0.8, 0, Math.PI*2); ctx.fill();
-            
-            ctx.fillStyle = "white";
-            ctx.beginPath(); ctx.arc(0, 0, sp.size * 0.4, 0, Math.PI*2); ctx.fill();
-            ctx.restore();
+            ctx.save(); ctx.translate(sp.x, sp.y); ctx.rotate(Math.atan2(sp.vy, sp.vx));
+            ctx.fillStyle = "rgba(255, 255, 0, 0.2)"; ctx.beginPath(); ctx.ellipse(-sp.size/2, 0, sp.size * 2.5, sp.size * 0.9, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "rgba(255, 255, 0, 0.4)"; ctx.beginPath(); ctx.ellipse(-sp.size/2, 0, sp.size * 2, sp.size * 0.7, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = sp.color; ctx.beginPath(); ctx.arc(0, 0, sp.size * 0.8, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(0, 0, sp.size * 0.4, 0, Math.PI*2); ctx.fill(); ctx.restore();
+        } else if(sp.type === 'sniper_seed') {
+            ctx.fillStyle = "rgba(255, 255, 0, 0.8)"; ctx.beginPath(); ctx.arc(sp.x, sp.y, 20, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(sp.x, sp.y, 10, 0, Math.PI*2); ctx.fill();
+        } else if(sp.type === 'homing') {
+            // [보라색 유도탄 궤적 그리기]
+            if(sp.trail && sp.trail.length > 1) {
+                ctx.save();
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                for(let i=0; i<sp.trail.length-1; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(sp.trail[i].x, sp.trail[i].y);
+                    ctx.lineTo(sp.trail[i+1].x, sp.trail[i+1].y);
+                    let alpha = (i / sp.trail.length); // 꼬리로 갈수록 투명
+                    ctx.strokeStyle = `rgba(255, 0, 255, ${alpha})`; // 보라색 통일
+                    ctx.lineWidth = 8 * alpha;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+            ctx.fillStyle = "#ff00ff"; ctx.beginPath(); ctx.arc(sp.x, sp.y, 8, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(sp.x, sp.y, 4, 0, Math.PI*2); ctx.fill();
         }
     });
 
     bullets.forEach(b => { ctx.fillStyle = "#ffff00"; ctx.fillRect(b.x-8, b.y-3, 16, 6); });
     enemyBullets.forEach(b => { 
-        ctx.save();
-        let col = b.isPlayerOwned ? "#00ffff" : (b.isBossBullet ? "#ff00ff" : "#ff3300");
-        ctx.shadowBlur = b.isBossBullet ? 40 : 20;
-        ctx.shadowColor = col;
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.isBossBullet ? 14 : 8, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = "white"; ctx.lineWidth = b.isBossBullet ? 3 : 2; ctx.stroke();
-        ctx.restore();
+        ctx.save(); let col = b.isPlayerOwned ? "#00ffff" : (b.isBossBullet ? "#ff00ff" : "#ff3300");
+        ctx.globalAlpha = 0.3; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.isBossBullet ? 22 : 12, 0, Math.PI*2); ctx.fill();
+        ctx.globalAlpha = 1.0; ctx.beginPath(); ctx.arc(b.x, b.y, b.isBossBullet ? 14 : 8, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = "white"; ctx.lineWidth = b.isBossBullet ? 3 : 2; ctx.stroke(); ctx.restore();
     });
     
-    // 폭탄 그리기 (크기 동적 반영)
     bombs.forEach(b => { 
-        ctx.fillStyle = (b.onGround && Math.floor(b.flash/5)%2==0) ? "#fff" : (b.isPlayerOwned ? "#0ff" : "#f30"); 
-        ctx.beginPath(); 
-        ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); 
-        ctx.fill(); 
+        ctx.fillStyle = (b.onGround && Math.floor(b.flash/5)%2==0) ? "#fff" : (b.isP2Bomb ? "#00ffcc" : (b.isPlayerOwned ? "#0ff" : "#f30")); 
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); ctx.fill(); 
     });
     
     explosions.forEach(p => p.draw());
     
-    // 맵 전체 화면 플래시 연출
-    if(globalFlash > 0) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${globalFlash})`;
-        ctx.fillRect(0, 0, c.width, c.height);
-        globalFlash -= 0.05;
-    }
+    if(globalFlash > 0) { ctx.fillStyle = `rgba(255, 255, 255, ${globalFlash})`; ctx.fillRect(0, 0, c.width, c.height); globalFlash -= 0.05; }
+    
+    ctx.restore(); 
 }
 
 setInterval(() => {
-    if(!gameStarted || gameOver) return;
+    if(!gameStarted || gameOver || isPaused) return; 
     if(!bossMode && kills >= nextBossKills) { bossMode = true; enemies = []; boss = new Enemy('boss', true); }
     else if(!bossMode && enemies.length < 6) {
-        let r = Math.random();
-        let type = r > 0.8 ? 'bomber' : (r > 0.4 ? 'shooter' : 'melee');
+        let r = Math.random(); let type = r > 0.8 ? 'bomber' : (r > 0.4 ? 'shooter' : 'melee');
         enemies.push(new Enemy(type));
     }
 }, 1600);
 
-function loop() { update(); draw(); requestAnimationFrame(loop); }
-document.getElementById("start_btn").onclick = () => { document.getElementById("start_screen").style.display = "none"; gameStarted = true; };
+let lastTime = 0; const interval = 1000 / 60; let accumulator = 0;
+
+function loop(timestamp) {
+    requestAnimationFrame(loop);
+    if (!lastTime) lastTime = timestamp;
+    let elapsed = timestamp - lastTime;
+    if (elapsed > 250) elapsed = 250;
+    accumulator += elapsed;
+    
+    if(!isPaused) {
+        while (accumulator >= interval) { update(); accumulator -= interval; }
+    } else {
+        accumulator = 0; 
+    }
+    
+    draw(); 
+    lastTime = timestamp;
+}
+
+document.getElementById("start_btn").onclick = () => { 
+    if(!p1IsReady || !p2IsReady) return;
+    
+    p1 = new Player(1, arena.x + 100, "#00ccff", {left:"a", right:"d", jump:"w"}, p1Selected);
+    p2 = new Player(2, arena.x + arena.w - 100, "#00ffcc", {left:"arrowleft", right:"arrowright", jump:"arrowup"}, p2Selected);
+    
+    cachedUILeft = ""; cachedUIRight = "";
+    
+    document.getElementById("start_screen").style.display = "none"; 
+    document.getElementById("pause_toggle_btn").style.display = "block"; 
+    gameStarted = true; 
+};
+
+// 재시작 함수: 게임이 완전히 초기화 되도록 페이지를 리로드합니다.
 document.getElementById("restart_btn").onclick = () => location.reload();
-loop();
+requestAnimationFrame(loop);
+
 </script>
 </body>
 </html>
